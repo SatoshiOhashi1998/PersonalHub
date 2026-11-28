@@ -127,3 +127,31 @@ def media_player_static(path):
         return send_from_directory(media_player_dir, path)
 
     return send_from_directory(media_player_dir, "index.html")
+
+    
+@web.route("/react/DataManager/")
+def data_manager():
+    return send_from_directory(
+        os.path.join(
+            current_app.static_folder,
+            "react",
+            "DataManager",
+        ),
+        "index.html",
+    )
+
+
+@web.route("/react/DataManager/<path:path>")
+def data_manager_static(path):
+    data_manager_dir = os.path.join(
+        current_app.static_folder,
+        "react",
+        "DataManager",
+    )
+
+    file_path = os.path.join(data_manager_dir, path)
+
+    if os.path.isfile(file_path):
+        return send_from_directory(data_manager_dir, path)
+
+    return send_from_directory(data_manager_dir, "index.html")

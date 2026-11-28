@@ -129,6 +129,7 @@ def media_player_static(path):
     return send_from_directory(media_player_dir, "index.html")
 
     
+@web.route("/react/DataManager")
 @web.route("/react/DataManager/")
 def data_manager():
     return send_from_directory(

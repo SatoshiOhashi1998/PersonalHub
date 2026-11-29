@@ -115,7 +115,7 @@ def fetch_channel_youtube_videos(
 ) -> list:
     """チャンネルの最新動画を取得し、ライブ状態を分類して返す。
 
-    myutilsのYouTube SQLite DBに5分間のスナップショットキャッシュを置く。
+    myutilsのYouTube SQLite DBに15分間のスナップショットキャッシュを置く。
     キャッシュ期限内はYouTube APIを呼ばず、期限切れ時のみuploadsプレイリストと
     videos.listを使って更新する。Search APIは使用しない。
     """

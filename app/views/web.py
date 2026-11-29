@@ -157,7 +157,7 @@ def data_manager_static(path):
 
     return send_from_directory(data_manager_dir, "index.html")
 
-// V-Portal (React SPA)
+# V-Portal (React SPA)
 @web.route("/react/v-portal")
 @web.route("/react/v-portal/")
 def v_portal():

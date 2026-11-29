@@ -9,6 +9,27 @@ from myutils.youtube_api.converters import parse_duration, video_from_api_item
 CHANNEL_VIDEO_CACHE_TTL = 900
 
 
+def fetch_youtube_channel_info(channel_id: str) -> dict:
+    """Return cached YouTube channel metadata, fetching it when not cached."""
+    if not channel_id:
+        return None
+
+    yt_api = create_youtube_api()
+    channel = yt_api.get_channel_details_with_cache(channel_id)
+    if not channel:
+        return None
+
+    thumbnail = (
+        channel.get("thumbnail_high")
+        or channel.get("thumbnail_medium")
+        or channel.get("thumbnail_default")
+    )
+    return {
+        "youtube_channel_title": channel.get("channel_title", ""),
+        "youtube_thumbnail": thumbnail,
+    }
+
+
 def fetch_youtube_videos(query: str, max_results: int = 45) -> list:
     """YouTube Data APIを使用して動画を検索し、整形したリストを返す"""
     if not query:

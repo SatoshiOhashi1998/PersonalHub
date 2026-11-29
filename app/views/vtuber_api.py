@@ -6,7 +6,10 @@ from flask import request
 
 from app.utils.api_response import error, success
 from app.vtuber.csv_service import load_vtubers
-from app.youtube.youtube_api import fetch_channel_youtube_videos
+from app.youtube.youtube_api import (
+    fetch_channel_youtube_videos,
+    fetch_youtube_channel_info,
+)
 
 
 def _get_vtubers():
@@ -18,6 +21,28 @@ def _get_vtubers():
         return None, error(f"VTuber CSVの読み込みに失敗しました: {exc}", 500)
 
 
+def _attach_youtube_channel_info(vtuber):
+    """Add cached channel title/icon metadata without breaking the VTuber list."""
+    result = dict(vtuber)
+    result["youtube_thumbnail"] = None
+    result["youtube_channel_title"] = ""
+
+    channel_id = (vtuber.get("youtube_id") or "").strip()
+    if not channel_id:
+        return result
+
+    try:
+        metadata = fetch_youtube_channel_info(channel_id)
+        if metadata:
+            result.update(metadata)
+    except Exception:
+        # Channel metadata is supplementary; a YouTube API failure must not
+        # prevent the master VTuber list from being displayed.
+        traceback.print_exc()
+
+    return result
+
+
 def register_vtuber_routes(api_bp):
     """Register VTuber routes on the shared API blueprint."""
 
@@ -26,7 +51,10 @@ def register_vtuber_routes(api_bp):
         records, failure = _get_vtubers()
         if failure:
             return failure
-        return success([item for item in records if item["enabled"]])
+        return success([
+            _attach_youtube_channel_info(item)
+            for item in records if item["enabled"]
+        ])
 
     @api_bp.route("/api/vtubers/all", methods=["GET"])
     def get_all_vtubers():
@@ -41,7 +69,8 @@ def register_vtuber_routes(api_bp):
         if failure:
             return failure
         return success([
-            item for item in records if item["enabled"] and item["favorite"]
+            _attach_youtube_channel_info(item)
+            for item in records if item["enabled"] and item["favorite"]
         ])
 
     @api_bp.route("/api/vtubers/<int:vtuber_id>", methods=["GET"])
@@ -52,7 +81,7 @@ def register_vtuber_routes(api_bp):
         vtuber = next((item for item in records if item["id"] == vtuber_id), None)
         if vtuber is None:
             return error("VTuber not found", 404)
-        return success(vtuber)
+        return success(_attach_youtube_channel_info(vtuber))
 
     @api_bp.route("/api/vtubers/youtube/videos", methods=["GET"])
     def get_all_vtuber_youtube_videos():

@@ -156,3 +156,32 @@ def data_manager_static(path):
         return send_from_directory(data_manager_dir, path)
 
     return send_from_directory(data_manager_dir, "index.html")
+
+// V-Portal (React SPA)
+@web.route("/react/v-portal")
+@web.route("/react/v-portal/")
+def v_portal():
+    v_portal_dir = os.path.join(
+        current_app.static_folder,
+        "react",
+        "v-portal",
+    )
+    return send_from_directory(v_portal_dir, "index.html")
+
+
+@web.route("/react/v-portal/<path:path>")
+def v_portal_static(path):
+    v_portal_dir = os.path.join(
+        current_app.static_folder,
+        "react",
+        "v-portal",
+    )
+
+    file_path = os.path.join(v_portal_dir, path)
+
+    if os.path.isfile(file_path):
+        return send_from_directory(v_portal_dir, path)
+
+    # React Routerの画面URLを直接開いた場合はSPAのindex.htmlへ戻す
+    return send_from_directory(v_portal_dir, "index.html")
+

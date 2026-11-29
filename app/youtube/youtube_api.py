@@ -9,7 +9,7 @@ from myutils.youtube_api.converters import parse_duration, video_from_api_item
 CHANNEL_VIDEO_CACHE_TTL = 900
 
 
-def fetch_youtube_channel_info(channel_id: str) -> dict | None:
+def fetch_youtube_channel_info(channel_id: str) -> dict:
     """Return cached YouTube channel metadata, fetching it when not cached."""
     if not channel_id:
         return None

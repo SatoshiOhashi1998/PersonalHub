@@ -1,5 +1,12 @@
+import json
+import sqlite3
+import time
+
 from myutils.youtube_api import create_youtube_api
 from myutils.youtube_api.converters import parse_duration, video_from_api_item
+
+
+CHANNEL_VIDEO_CACHE_TTL = 300
 
 
 def fetch_youtube_videos(query: str, max_results: int = 45) -> list:
@@ -48,17 +55,74 @@ def fetch_youtube_video_info(video_id: str) -> dict:
     }
 
 
-def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list:
-    """チャンネルのアップロード一覧を取得し、配信状態を分類して返す。
+def _read_channel_video_cache(db_path: str, channel_id: str):
+    """myutilsのYouTube DB内に保存したチャンネル一覧キャッシュを読む。"""
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS channel_video_snapshots (
+                channel_id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                fetched_at REAL NOT NULL
+            )
+            """
+        )
+        row = connection.execute(
+            """
+            SELECT payload, fetched_at
+            FROM channel_video_snapshots
+            WHERE channel_id = ?
+            """,
+            (channel_id,),
+        ).fetchone()
 
-    Search API（search.list）は使用せず、uploadsプレイリストとvideos.listを
-    使用する。これにより検索APIより少ないクォータで最新動画の状態を取得できる。
-    取得した動画情報はmyutilsのYouTube SQLiteキャッシュにも保存する。
+    if not row or time.time() - row[1] >= CHANNEL_VIDEO_CACHE_TTL:
+        return None
+
+    try:
+        return json.loads(row[0])
+    except (TypeError, json.JSONDecodeError):
+        return None
+
+
+def _write_channel_video_cache(db_path: str, channel_id: str, videos: list):
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS channel_video_snapshots (
+                channel_id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                fetched_at REAL NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO channel_video_snapshots (channel_id, payload, fetched_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(channel_id) DO UPDATE SET
+                payload = excluded.payload,
+                fetched_at = excluded.fetched_at
+            """,
+            (channel_id, json.dumps(videos, ensure_ascii=False), time.time()),
+        )
+
+
+def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list:
+    """チャンネルの最新動画を取得し、ライブ状態を分類して返す。
+
+    myutilsのYouTube SQLite DBに5分間のスナップショットキャッシュを置く。
+    キャッシュ期限内はYouTube APIを呼ばず、期限切れ時のみuploadsプレイリストと
+    videos.listを使って更新する。Search APIは使用しない。
     """
     if not channel_id or not channel_id.startswith("UC"):
         raise ValueError("youtube_idにはUCから始まるチャンネルIDを指定してください。")
 
     yt_api = create_youtube_api()
+    cached = _read_channel_video_cache(yt_api.db.db_path, channel_id)
+    if cached is not None:
+        return cached[:max_results]
+
     playlist_id = f"UU{channel_id[2:]}"
     page = yt_api.get_playlist_items(
         playlist_id=playlist_id,
@@ -72,6 +136,7 @@ def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list
     video_ids = [video_id for video_id in video_ids if video_id]
 
     if not video_ids:
+        _write_channel_video_cache(yt_api.db.db_path, channel_id, [])
         return []
 
     response = yt_api.client.call(
@@ -101,8 +166,8 @@ def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list
         actual_start = details.get("actualStartTime")
         actual_end = details.get("actualEndTime")
         scheduled_start = details.get("scheduledStartTime")
-
         broadcast_state = snippet.get("liveBroadcastContent")
+
         if (actual_start and not actual_end) or broadcast_state == "live":
             status = "live"
         elif (scheduled_start and not actual_start) or broadcast_state == "upcoming":
@@ -110,7 +175,6 @@ def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list
         else:
             status = "archive"
 
-        # 既存のYouTubeキャッシュDBにも反映する
         channel_title = snippet.get("channelTitle", "")
         if channel_title:
             yt_api.db.insert_channel(channel_id, channel_title)
@@ -141,4 +205,5 @@ def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list
             "url": f"https://www.youtube.com/watch?v={video_id}",
         })
 
+    _write_channel_video_cache(yt_api.db.db_path, channel_id, videos)
     return videos

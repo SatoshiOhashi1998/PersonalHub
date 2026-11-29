@@ -102,9 +102,10 @@ def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list
         actual_end = details.get("actualEndTime")
         scheduled_start = details.get("scheduledStartTime")
 
-        if actual_start and not actual_end:
+        broadcast_state = snippet.get("liveBroadcastContent")
+        if (actual_start and not actual_end) or broadcast_state == "live":
             status = "live"
-        elif scheduled_start and not actual_start:
+        elif (scheduled_start and not actual_start) or broadcast_state == "upcoming":
             status = "upcoming"
         else:
             status = "archive"

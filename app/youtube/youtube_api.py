@@ -6,7 +6,7 @@ from myutils.youtube_api import create_youtube_api
 from myutils.youtube_api.converters import parse_duration, video_from_api_item
 
 
-CHANNEL_VIDEO_CACHE_TTL = 300
+CHANNEL_VIDEO_CACHE_TTL = 900
 
 
 def fetch_youtube_videos(query: str, max_results: int = 45) -> list:
@@ -108,7 +108,11 @@ def _write_channel_video_cache(db_path: str, channel_id: str, videos: list):
         )
 
 
-def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list:
+def fetch_channel_youtube_videos(
+    channel_id: str,
+    max_results: int = 50,
+    force_refresh: bool = False,
+) -> list:
     """チャンネルの最新動画を取得し、ライブ状態を分類して返す。
 
     myutilsのYouTube SQLite DBに5分間のスナップショットキャッシュを置く。
@@ -119,9 +123,10 @@ def fetch_channel_youtube_videos(channel_id: str, max_results: int = 50) -> list
         raise ValueError("youtube_idにはUCから始まるチャンネルIDを指定してください。")
 
     yt_api = create_youtube_api()
-    cached = _read_channel_video_cache(yt_api.db.db_path, channel_id)
-    if cached is not None:
-        return cached[:max_results]
+    if not force_refresh:
+        cached = _read_channel_video_cache(yt_api.db.db_path, channel_id)
+        if cached is not None:
+            return cached[:max_results]
 
     playlist_id = f"UU{channel_id[2:]}"
     page = yt_api.get_playlist_items(

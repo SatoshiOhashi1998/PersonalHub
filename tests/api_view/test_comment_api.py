@@ -3,8 +3,7 @@ from datetime import datetime
 from app import db
 from app.models import Comment
 from app.notes.export_comments import is_watch_date_comment
-
-import pytest
+from unittest.mock import patch
 
 
 @pytest.fixture(autouse=True)
@@ -171,8 +170,11 @@ def test_export_comments_by_date_invalid(client):
 
 
 def test_add_summary(client):
-    response = client.get("/api/comments/add-summary")
+    with patch("app.views.comment_api.add_comment_summary_to_weekly_note") as add_summary:
+        response = client.get("/api/comments/add-summary")
+
     assert response.status_code == 200
+    add_summary.assert_called_once_with()
 
 
 def test_add_summary_by_date(client):

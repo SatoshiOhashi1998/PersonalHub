@@ -1,5 +1,8 @@
+from datetime import datetime
+
 from app import db
 from app.models import Comment
+from app.notes.export_comments import is_watch_date_comment
 
 import pytest
 from pathlib import Path
@@ -8,6 +11,7 @@ from pathlib import Path
 @pytest.fixture(autouse=True)
 def set_export_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("EXPORT_DIR", str(tmp_path))
+
 
 @pytest.fixture(autouse=True)
 def setup_summary_environment(tmp_path, monkeypatch):
@@ -29,6 +33,7 @@ def setup_summary_environment(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
+
 def assert_error(response, status_code, fragment=None):
     assert response.status_code == status_code
     payload = response.get_json()
@@ -37,16 +42,30 @@ def assert_error(response, status_code, fragment=None):
         assert fragment.lower() in payload["error"].lower()
 
 
-def _create_comment(video_id=123, content="original comment", author="tester"):
+def _create_comment(
+    video_id=123,
+    content="original comment",
+    author="tester",
+    created_at=None,
+):
     comment = Comment(
         video_id=video_id,
         author=author,
         media_type="video",
         content=content,
+        created_at=created_at,
     )
     db.session.add(comment)
     db.session.commit()
     return comment
+
+
+def test_watch_date_comment_accepts_trailing_text():
+    assert is_watch_date_comment("視聴日: 2026-11-30")
+    assert is_watch_date_comment("視聴日: 2026-11-30 2回")
+    assert is_watch_date_comment("メモ\n視聴日:2026-11-30（アーカイブ）")
+    assert not is_watch_date_comment("視聴日: 2026-02-30 2回")
+    assert not is_watch_date_comment("今日は動画を見ました")
 
 
 def test_get_comments_empty(client):
@@ -166,6 +185,33 @@ def test_add_summary_by_date(client):
     print("status:", response.status_code)
     print("body:", response.get_data(as_text=True))
     assert response.status_code == 200
+
+
+def test_weekly_summary_reads_db_and_excludes_watch_records(client, tmp_path):
+    _create_comment(
+        content="通常コメントです",
+        created_at=datetime(2026, 10, 11, 10, 0, 0),
+    )
+    _create_comment(
+        content="視聴日: 2026-10-11 2回",
+        created_at=datetime(2026, 10, 11, 11, 0, 0),
+    )
+    _create_comment(
+        content="集計期間外です",
+        created_at=datetime(2026, 10, 18, 0, 0, 0),
+    )
+
+    response = client.get("/api/comments/add-summary/2026-10-12")
+    assert response.status_code == 200
+
+    weekly_file = tmp_path / "weekly" / "2026-W42.md"
+    weekly_content = weekly_file.read_text(encoding="utf-8")
+
+    assert "通常コメントです" in weekly_content
+    assert "視聴日: 2026-10-11 2回" not in weekly_content
+    assert "集計期間外です" not in weekly_content
+    assert "### 2026-10-11" in weekly_content
+    assert "#### 123" in weekly_content
 
 
 def test_add_summary_by_date_invalid(client):

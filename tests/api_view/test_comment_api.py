@@ -8,11 +8,6 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def set_export_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("EXPORT_DIR", str(tmp_path))
-
-
-@pytest.fixture(autouse=True)
 def setup_summary_environment(tmp_path, monkeypatch):
     export_dir = tmp_path / "exports"
     weekly_dir = tmp_path / "weekly"
@@ -177,8 +172,6 @@ def test_export_comments_by_date_invalid(client):
 
 def test_add_summary(client):
     response = client.get("/api/comments/add-summary")
-    print("status:", response.status_code)
-    print("body:", response.get_data(as_text=True))
     assert response.status_code == 200
 
 

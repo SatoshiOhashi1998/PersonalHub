@@ -5,7 +5,6 @@ from app.models import Comment
 from app.notes.export_comments import is_watch_date_comment
 
 import pytest
-from pathlib import Path
 
 
 @pytest.fixture(autouse=True)
@@ -48,13 +47,16 @@ def _create_comment(
     author="tester",
     created_at=None,
 ):
-    comment = Comment(
-        video_id=video_id,
-        author=author,
-        media_type="video",
-        content=content,
-        created_at=created_at,
-    )
+    comment_data = {
+        "video_id": video_id,
+        "author": author,
+        "media_type": "video",
+        "content": content,
+    }
+    if created_at is not None:
+        comment_data["created_at"] = created_at
+
+    comment = Comment(**comment_data)
     db.session.add(comment)
     db.session.commit()
     return comment
@@ -187,7 +189,9 @@ def test_add_summary_by_date(client):
     assert response.status_code == 200
 
 
-def test_weekly_summary_reads_db_and_excludes_watch_records(client, tmp_path):
+def test_weekly_summary_reads_db_and_excludes_watch_records(client, tmp_path, monkeypatch):
+    monkeypatch.delenv("EXPORT_DIR", raising=False)
+
     _create_comment(
         content="通常コメントです",
         created_at=datetime(2026, 10, 11, 10, 0, 0),

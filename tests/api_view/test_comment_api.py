@@ -2,8 +2,11 @@ from datetime import datetime
 
 from app import db
 from app.models import Comment
-from app.notes.export_comments import is_watch_date_comment
 from unittest.mock import patch
+
+import pytest
+
+from app.notes.export_comments import is_watch_date_comment
 
 
 @pytest.fixture(autouse=True)
@@ -179,8 +182,6 @@ def test_add_summary(client):
 
 def test_add_summary_by_date(client):
     response = client.get("/api/comments/add-summary/2026-10-12")
-    print("status:", response.status_code)
-    print("body:", response.get_data(as_text=True))
     assert response.status_code == 200
 
 

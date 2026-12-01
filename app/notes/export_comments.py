@@ -4,11 +4,8 @@ import unicodedata
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from app.models import db, Comment, VideoDataModel, MusicDataModel
+from app.models import Comment, VideoDataModel, MusicDataModel
 from app.youtube.youtube_api import fetch_youtube_video_info
-from myutils.markdown.note_processor import NoteParser
-from myutils.markdown.utils import MarkdownUtils
-from myutils.markdown.vault import Note
 
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -16,19 +13,14 @@ JST = ZoneInfo("Asia/Tokyo")
 
 def is_watch_date_comment(content: str) -> bool:
     """
-    デフォルトの視聴日コメントかどうかを判定する。
+    コメント本文に有効な「視聴日: YYYY-MM-DD」が含まれるか判定する。
 
-    対象例:
-        視聴日: 2026-11-27
-
-    それ以外のコメントは通常コメントとして扱う。
+    日付の後ろに視聴回数やメモなどが続いていても視聴記録として扱う。
     """
     if not content:
         return False
 
-    content = content.strip()
-
-    match = re.fullmatch(
+    match = re.search(
         r"視聴日:\s*(\d{4}-\d{2}-\d{2})",
         content,
     )
@@ -159,7 +151,6 @@ def export_comments_to_md(output_dir=None, target_date=None):
         "",
     ]
 
-    
     # コメントを視聴記録と通常コメントに分類
     watch_comments = [
         c for c in comments
@@ -176,14 +167,8 @@ def export_comments_to_md(output_dir=None, target_date=None):
         time_str = c.created_at.strftime("%H:%M:%S")
         media_type = c.media_type or "video"
 
-        # メディア名を取得
         media_name = get_comment_media_name(c)
-
-        # 見出しをUnicode NFC形式に正規化
-        media_name = unicodedata.normalize(
-            "NFC",
-            media_name,
-        )
+        media_name = unicodedata.normalize("NFC", media_name)
 
         watch_url = (
             f"http://localhost:5000/react/MediaPlayer/watch"
@@ -217,7 +202,6 @@ def export_comments_to_md(output_dir=None, target_date=None):
 
     for c in normal_comments:
         append_comment(c)
-
 
     with open(file_path, "w", encoding="utf-8") as f:
         f.write("\n".join(md_lines))
@@ -253,63 +237,3 @@ def export_today_comments_to_md(output_dir=None, now=None):
         output_dir=output_dir,
         target_date=now.date(),
     )
-
-
-def collect_comment_links(
-    comment_export_dir: str,
-    target_date: datetime,
-    start_of_week: str = "monday",
-) -> list[str]:
-    """
-    指定した週のコメントMarkdownファイルから、
-    各コメントの見出しへのObsidianリンクを取得する。
-
-    対象ファイル:
-        comments_YYYY-MM-DD.md
-
-    対象となるのはMarkdown内の##見出しのみ。
-    """
-
-    if start_of_week not in ("monday", "sunday"):
-        raise ValueError(
-            "start_of_weekは'monday'または'sunday'を指定してください。"
-        )
-
-    start_date, end_date, _, _ = MarkdownUtils.calculate_week_range(
-        target_date,
-        start_of_week=start_of_week,
-    )
-
-    links = []
-
-    current_date = start_date.date()
-
-    while current_date <= end_date.date():
-        file_name = f"comments_{current_date:%Y-%m-%d}.md"
-        file_path = os.path.join(
-            comment_export_dir,
-            file_name,
-        )
-
-        if os.path.exists(file_path):
-            note = Note(file_path)
-            parser = NoteParser(note)
-
-            headings = parser.get_headings()
-
-            for heading in headings:
-                if heading["level"] != 2:
-                    continue
-
-                heading_text = heading["text"].strip()
-
-                if not heading_text:
-                    continue
-
-                links.append(
-                    f"[[{file_name[:-3]}#{heading_text}]]"
-                )
-
-        current_date += timedelta(days=1)
-
-    return links

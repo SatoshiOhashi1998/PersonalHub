@@ -197,8 +197,15 @@ def register_youtube_routes(api_bp):
         import re
         from myutils.youtube_api import create_youtube_api
 
-        data = request.get_json(silent=True) or {}
-        channel_id = (data.get("channel_id") or "").strip()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error("JSONオブジェクトでリクエストしてください。", 400)
+
+        raw_channel_id = data.get("channel_id")
+        if not isinstance(raw_channel_id, str):
+            return error("有効なYouTubeチャンネルIDを指定してください。", 400)
+
+        channel_id = raw_channel_id.strip()
         start_date = data.get("start_date")
         end_date = data.get("end_date")
 

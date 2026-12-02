@@ -157,7 +157,7 @@ def register_youtube_routes(api_bp):
     @api_bp.route("/api/youtube/cache/videos/<video_id>", methods=["GET"])
     def get_youtube_video_cache(video_id):
         """指定したYouTube動画のキャッシュ詳細を返す。"""
-        from myutils.youtube_api import create_youtube_api
+        from myutils.youtube_api.youtube_db import YouTubeDB
 
         try:
             cache_db = YouTubeDB()

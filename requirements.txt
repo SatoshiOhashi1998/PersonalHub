@@ -25,7 +25,7 @@ isodate==0.7.2
 itsdangerous==2.2.0
 Jinja2==3.1.6
 MarkupSafe==3.0.2
--e git+https://github.com/SatoshiOhashi1998/myutils.git@5ca49a3a2724403b08215a49212fa8b12bf4d13e#egg=myutils
+-e git+https://github.com/SatoshiOhashi1998/myutils.git@de161fff052878ad8b4b4eb2e4a0dbf294fbf7c0#egg=myutils
 natsort==8.4.0
 numpy==2.3.1
 openpyxl==3.1.5

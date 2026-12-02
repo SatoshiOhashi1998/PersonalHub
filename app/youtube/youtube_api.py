@@ -58,20 +58,18 @@ def fetch_youtube_videos(query: str, max_results: int = 45) -> list:
 
 
 def fetch_youtube_video_info(video_id: str) -> dict:
-    """YouTube Data APIを使用して指定動画の詳細情報を取得する"""
+    """YouTubeの動画詳細をキャッシュ優先で取得し、PersonalHub用に整形する。"""
     yt_api = create_youtube_api()
-    item = yt_api.get_video_details_with_cache(video_id)
+    video = yt_api.get_video_details_with_cache(video_id)
 
-    if item is None:
+    if video is None:
         return None
 
-    snippet = item["snippet"]
-
     return {
-        "id": video_id,
-        "filetitle": snippet["title"],
-        "dirpath": f"YouTube / {snippet['channelTitle']}",
-        "thumbnail": snippet.get("thumbnails", {}).get("high", {}).get("url"),
+        "id": video["video_id"],
+        "filetitle": video["title"],
+        "dirpath": f"YouTube / {video.get('channel_title') or ''}".rstrip(),
+        "thumbnail": video.get("thumbnail_high"),
         "type": "youtube",
     }
 

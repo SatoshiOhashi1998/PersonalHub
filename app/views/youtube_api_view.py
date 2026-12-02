@@ -121,7 +121,7 @@ def register_youtube_routes(api_bp):
     @api_bp.route("/api/youtube/cache/videos", methods=["GET"])
     def list_youtube_video_cache():
         """YouTube動画キャッシュを検索・ページングして返す。"""
-        from myutils.youtube_api import create_youtube_api
+        from myutils.youtube_api.youtube_db import YouTubeDB
 
         try:
             page = max(request.args.get("page", default=1, type=int), 1)
@@ -129,8 +129,7 @@ def register_youtube_routes(api_bp):
             per_page = min(max(per_page, 1), 100)
             keyword = request.args.get("q", "").strip() or None
 
-            youtube_api = create_youtube_api()
-            cache_db = youtube_api.db
+            cache_db = YouTubeDB()
             total = cache_db.count_videos(keyword=keyword)
             items = cache_db.list_video_details(
                 limit=per_page,
@@ -161,8 +160,8 @@ def register_youtube_routes(api_bp):
         from myutils.youtube_api import create_youtube_api
 
         try:
-            youtube_api = create_youtube_api()
-            video = youtube_api.db.get_video_details_by_id(video_id)
+            cache_db = YouTubeDB()
+            video = cache_db.get_video_details_by_id(video_id)
 
             if video is None:
                 return error("Cached video not found", 404)

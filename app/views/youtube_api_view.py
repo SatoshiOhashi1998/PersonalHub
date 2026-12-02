@@ -128,13 +128,35 @@ def register_youtube_routes(api_bp):
             per_page = request.args.get("per_page", default=30, type=int)
             per_page = min(max(per_page, 1), 100)
             keyword = request.args.get("q", "").strip() or None
+            search_field = request.args.get("search_field", "all")
+            channel_id = request.args.get("channel_id") or None
+            start_date = request.args.get("start_date") or None
+            end_date = request.args.get("end_date") or None
+            sort_by = request.args.get("sort_by", "published_at")
+            sort_order = request.args.get("sort_order", "desc")
+
+            # Invalid date values are rejected instead of silently producing confusing results.
+            for date_value in (start_date, end_date):
+                if date_value:
+                    datetime.strptime(date_value, "%Y-%m-%d")
+            if start_date and end_date and start_date > end_date:
+                return error("start_date must be before or equal to end_date", 400)
 
             cache_db = YouTubeDB()
-            total = cache_db.count_videos(keyword=keyword)
+            filters = {
+                "keyword": keyword,
+                "search_field": search_field,
+                "channel_id": channel_id,
+                "start_date": start_date,
+                "end_date": end_date,
+            }
+            total = cache_db.count_videos(**filters)
             items = cache_db.list_video_details(
                 limit=per_page,
                 offset=(page - 1) * per_page,
-                keyword=keyword,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                **filters,
             )
 
             return success({
@@ -150,6 +172,17 @@ def register_youtube_routes(api_bp):
                     "channels": cache_db.count_channels(),
                 },
             })
+        except Exception as e:
+            traceback.print_exc()
+            return error(str(e), 500)
+
+    @api_bp.route("/api/youtube/cache/channels", methods=["GET"])
+    def list_youtube_video_cache_channels():
+        """動画キャッシュに含まれるチャンネル一覧を返す。"""
+        from myutils.youtube_api.youtube_db import YouTubeDB
+
+        try:
+            return success(YouTubeDB().list_channels())
         except Exception as e:
             traceback.print_exc()
             return error(str(e), 500)

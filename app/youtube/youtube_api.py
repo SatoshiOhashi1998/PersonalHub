@@ -65,10 +65,12 @@ def fetch_youtube_video_info(video_id: str) -> dict:
     if video is None:
         return None
 
+    channel_title = video.get("channel_title")
+
     return {
         "id": video["video_id"],
         "filetitle": video["title"],
-        "dirpath": f"YouTube / {video.get('channel_title') or ''}".rstrip(),
+        "dirpath": f"YouTube / {channel_title}" if channel_title else "YouTube",
         "thumbnail": video.get("thumbnail_high"),
         "type": "youtube",
     }

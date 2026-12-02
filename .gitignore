@@ -50,3 +50,4 @@ app/modules/json/*
 # Local credentials / temporary files
 errorMsg.txt
 config/cookie.txt
+data/

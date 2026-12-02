@@ -117,6 +117,61 @@ def register_youtube_routes(api_bp):
 
             return error(str(e), 500)
 
+
+    @api_bp.route("/api/youtube/cache/videos", methods=["GET"])
+    def list_youtube_video_cache():
+        """YouTube動画キャッシュを検索・ページングして返す。"""
+        from myutils.youtube_api import create_youtube_api
+
+        try:
+            page = max(request.args.get("page", default=1, type=int), 1)
+            per_page = request.args.get("per_page", default=30, type=int)
+            per_page = min(max(per_page, 1), 100)
+            keyword = request.args.get("q", "").strip() or None
+
+            youtube_api = create_youtube_api()
+            cache_db = youtube_api.db
+            total = cache_db.count_videos(keyword=keyword)
+            items = cache_db.list_video_details(
+                limit=per_page,
+                offset=(page - 1) * per_page,
+                keyword=keyword,
+            )
+
+            return success({
+                "items": items,
+                "pagination": {
+                    "page": page,
+                    "per_page": per_page,
+                    "total": total,
+                    "total_pages": (total + per_page - 1) // per_page,
+                },
+                "summary": {
+                    "videos": cache_db.count_videos(),
+                    "channels": cache_db.count_channels(),
+                },
+            })
+        except Exception as e:
+            traceback.print_exc()
+            return error(str(e), 500)
+
+    @api_bp.route("/api/youtube/cache/videos/<video_id>", methods=["GET"])
+    def get_youtube_video_cache(video_id):
+        """指定したYouTube動画のキャッシュ詳細を返す。"""
+        from myutils.youtube_api import create_youtube_api
+
+        try:
+            youtube_api = create_youtube_api()
+            video = youtube_api.db.get_video_details_by_id(video_id)
+
+            if video is None:
+                return error("Cached video not found", 404)
+
+            return success(video)
+        except Exception as e:
+            traceback.print_exc()
+            return error(str(e), 500)
+
     @api_bp.route("/api/youtube/<video_id>/info", methods=["GET"])
     def get_youtube_info(video_id):
         try:

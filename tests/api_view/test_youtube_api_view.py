@@ -149,3 +149,84 @@ def test_youtube_info_error(client):
         response = client.get("/api/youtube/abc123/info")
 
     assert_error(response, 500)
+
+
+def test_youtube_cache_video_list_success(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(
+        count_videos=lambda keyword=None: 1 if keyword else 12,
+        count_channels=lambda: 4,
+        list_video_details=lambda **kwargs: [{
+            "video_id": "abc123",
+            "title": "Cached video",
+            "channel_title": "Test channel",
+        }],
+    )
+    with patch(
+        "myutils.youtube_api.create_youtube_api",
+        return_value=SimpleNamespace(db=cache_db),
+    ):
+        response = client.get("/api/youtube/cache/videos?page=1&per_page=10&q=cached")
+
+    assert response.status_code == 200
+    payload = response.get_json()["data"]
+    assert payload["items"][0]["video_id"] == "abc123"
+    assert payload["pagination"] == {
+        "page": 1,
+        "per_page": 10,
+        "total": 1,
+        "total_pages": 1,
+    }
+    assert payload["summary"] == {"videos": 12, "channels": 4}
+    assert cache_db is not None
+
+
+def test_youtube_cache_video_list_clamps_pagination(client):
+    from types import SimpleNamespace
+
+    captured = {}
+    cache_db = SimpleNamespace(
+        count_videos=lambda keyword=None: 0,
+        count_channels=lambda: 0,
+        list_video_details=lambda **kwargs: captured.update(kwargs) or [],
+    )
+    with patch(
+        "myutils.youtube_api.create_youtube_api",
+        return_value=SimpleNamespace(db=cache_db),
+    ):
+        response = client.get("/api/youtube/cache/videos?page=-2&per_page=500")
+
+    assert response.status_code == 200
+    assert captured["limit"] == 100
+    assert captured["offset"] == 0
+
+
+def test_youtube_cache_video_detail_success(client):
+    from types import SimpleNamespace
+
+    expected = {"video_id": "abc123", "title": "Cached video"}
+    cache_db = SimpleNamespace(
+        get_video_details_by_id=lambda video_id: expected if video_id == "abc123" else None,
+    )
+    with patch(
+        "myutils.youtube_api.create_youtube_api",
+        return_value=SimpleNamespace(db=cache_db),
+    ):
+        response = client.get("/api/youtube/cache/videos/abc123")
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] == expected
+
+
+def test_youtube_cache_video_detail_not_found(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(get_video_details_by_id=lambda video_id: None)
+    with patch(
+        "myutils.youtube_api.create_youtube_api",
+        return_value=SimpleNamespace(db=cache_db),
+    ):
+        response = client.get("/api/youtube/cache/videos/missing")
+
+    assert_error(response, 404)

@@ -136,9 +136,13 @@ def register_youtube_routes(api_bp):
             sort_order = request.args.get("sort_order", "desc")
 
             # Invalid date values are rejected instead of silently producing confusing results.
-            for date_value in (start_date, end_date):
-                if date_value:
-                    datetime.strptime(date_value, "%Y-%m-%d")
+            try:
+                for date_value in (start_date, end_date):
+                    if date_value:
+                        datetime.strptime(date_value, "%Y-%m-%d")
+            except ValueError:
+                return error("Dates must use YYYY-MM-DD format", 400)
+
             if start_date and end_date and start_date > end_date:
                 return error("start_date must be before or equal to end_date", 400)
 

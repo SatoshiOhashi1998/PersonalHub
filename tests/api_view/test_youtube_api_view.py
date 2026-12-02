@@ -164,8 +164,8 @@ def test_youtube_cache_video_list_success(client):
         }],
     )
     with patch(
-        "myutils.youtube_api.create_youtube_api",
-        return_value=SimpleNamespace(db=cache_db),
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
     ):
         response = client.get("/api/youtube/cache/videos?page=1&per_page=10&q=cached")
 
@@ -192,8 +192,8 @@ def test_youtube_cache_video_list_clamps_pagination(client):
         list_video_details=lambda **kwargs: captured.update(kwargs) or [],
     )
     with patch(
-        "myutils.youtube_api.create_youtube_api",
-        return_value=SimpleNamespace(db=cache_db),
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
     ):
         response = client.get("/api/youtube/cache/videos?page=-2&per_page=500")
 
@@ -210,8 +210,8 @@ def test_youtube_cache_video_detail_success(client):
         get_video_details_by_id=lambda video_id: expected if video_id == "abc123" else None,
     )
     with patch(
-        "myutils.youtube_api.create_youtube_api",
-        return_value=SimpleNamespace(db=cache_db),
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
     ):
         response = client.get("/api/youtube/cache/videos/abc123")
 
@@ -224,8 +224,8 @@ def test_youtube_cache_video_detail_not_found(client):
 
     cache_db = SimpleNamespace(get_video_details_by_id=lambda video_id: None)
     with patch(
-        "myutils.youtube_api.create_youtube_api",
-        return_value=SimpleNamespace(db=cache_db),
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
     ):
         response = client.get("/api/youtube/cache/videos/missing")
 

@@ -28,6 +28,7 @@ def register_comment_routes(api_bp):
             {
                 "id": comment.id,
                 "video_id": comment.video_id,
+                "author": comment.author,
                 "media_type": comment.media_type,
                 "content": comment.content,
                 "created_at": comment.created_at.isoformat(),

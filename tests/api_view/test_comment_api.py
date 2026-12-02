@@ -80,7 +80,9 @@ def test_get_comments(client):
     assert response.status_code == 200
     payload = response.get_json()
     assert isinstance(payload["data"], list)
-    assert any(item["content"] == "hello" for item in payload["data"])
+    comment = next(item for item in payload["data"] if item["content"] == "hello")
+    assert comment["author"] == "tester"
+    assert comment["media_type"] == "video"
 
 
 def test_post_comment(client):

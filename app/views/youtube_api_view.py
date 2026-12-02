@@ -191,6 +191,56 @@ def register_youtube_routes(api_bp):
             traceback.print_exc()
             return error(str(e), 500)
 
+    @api_bp.route("/api/youtube/cache/refresh", methods=["POST"])
+    def refresh_youtube_video_cache():
+        """チャンネルと公開日範囲を指定して動画キャッシュを更新する。"""
+        import re
+        from myutils.youtube_api import create_youtube_api
+
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error("JSONオブジェクトでリクエストしてください。", 400)
+
+        raw_channel_id = data.get("channel_id")
+        if not isinstance(raw_channel_id, str):
+            return error("有効なYouTubeチャンネルIDを指定してください。", 400)
+
+        channel_id = raw_channel_id.strip()
+        start_date = data.get("start_date")
+        end_date = data.get("end_date")
+
+        if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", channel_id):
+            return error("有効なYouTubeチャンネルIDを指定してください。", 400)
+
+        try:
+            for value in (start_date, end_date):
+                if not isinstance(value, str):
+                    raise ValueError
+                datetime.strptime(value, "%Y-%m-%d")
+        except ValueError:
+            return error("開始日・終了日はYYYY-MM-DD形式で指定してください。", 400)
+
+        if start_date > end_date:
+            return error("開始日は終了日以前の日付を指定してください。", 400)
+
+        try:
+            youtube_api = create_youtube_api()
+            result = youtube_api.refresh_channel_videos_by_date(
+                channel_id=channel_id,
+                start_date=start_date,
+                end_date=end_date,
+                get_duration=True,
+            )
+            return success(
+                data=result,
+                message="YouTube動画キャッシュを更新しました。",
+            )
+        except ValueError as e:
+            return error(str(e), 400)
+        except Exception as e:
+            traceback.print_exc()
+            return error(f"YouTubeキャッシュの更新に失敗しました: {e}", 500)
+
     @api_bp.route("/api/youtube/cache/videos/<video_id>", methods=["GET"])
     def get_youtube_video_cache(video_id):
         """指定したYouTube動画のキャッシュ詳細を返す。"""

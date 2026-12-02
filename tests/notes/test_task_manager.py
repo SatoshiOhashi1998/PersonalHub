@@ -142,7 +142,7 @@ def test_register_tasks_multiple_files_and_children(
     # ------------------------------------------
 
     assert events[0]["title"] == "運動: ジョギング, ストレッチ"
-    assert events[0]["description"] == "- ジョギング\n- ストレッチ"
+    assert events[0]["description"] == "【タスク】\n- ジョギング\n- ストレッチ"
     assert events[0]["color"] == "RED"
 
     # ------------------------------------------

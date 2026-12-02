@@ -68,14 +68,19 @@ def test_sync_tasks_internal_error(client):
 
 
 @pytest.mark.parametrize(
-    "endpoint",
-    ["/api/weather/get/today", "/api/weather/get/tomorrow"],
+    ("endpoint", "service_name"),
+    [
+        ("/api/weather/get/today", "register_today_weather_to_calendar"),
+        ("/api/weather/get/tomorrow", "register_tomorrow_weather_to_calendar"),
+    ],
 )
-def test_register_weather_success(client, endpoint):
-    # The weather route's success response is message-only by contract.
-    response = client.get(endpoint)
+def test_register_weather_success(client, endpoint, service_name):
+    with patch(f"app.views.calendar_api.{service_name}") as register:
+        response = client.get(endpoint)
+
     assert response.status_code == 200
     payload = response.get_json()
     assert "message" in payload
     assert "data" not in payload
     assert "error" not in payload
+    register.assert_called_once_with()

@@ -96,14 +96,14 @@ class TestExportTodayCommentsToMd:
 
             content = Path(result).read_text(encoding="utf-8")
 
-            # Markdownの見出しを取得
+            # セクション見出し（##）ではなくメディア名の見出し（###）を取得
             heading = next(
                 line
                 for line in content.splitlines()
-                if line.startswith("## ")
+                if line.startswith("### ")
             )
 
-            heading_text = heading[3:]
+            heading_text = heading[4:]
 
             assert heading_text == unicodedata.normalize(
                 "NFC",

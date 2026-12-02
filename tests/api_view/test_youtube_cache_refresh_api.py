@@ -87,3 +87,12 @@ def test_youtube_cache_refresh_maps_validation_error_to_bad_request(client):
         )
 
     assert_error(response, 400, "channel not found")
+
+
+def test_youtube_cache_refresh_rejects_non_object_json(client):
+    response = client.post(
+        "/api/youtube/cache/refresh",
+        json=["not", "an", "object"],
+    )
+
+    assert_error(response, 400, "JSON")

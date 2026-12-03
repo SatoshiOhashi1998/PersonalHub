@@ -159,3 +159,24 @@ def test_resume_marks_channels_for_baseline(client):
     assert config.enabled is True
     assert config.baseline_pending is True
     assert channel.baseline_pending is True
+
+def test_browser_open_failure_is_retried(client, monkeypatch):
+    _add_channel()
+    calls = []
+
+    def open_browser(url, **kwargs):
+        calls.append(url)
+        return len(calls) > 1
+
+    monkeypatch.setattr("app.youtube.monitor.webbrowser.open", open_browser)
+    monitor_youtube_streams(extractor=FakeExtractor(_live("video-1")))
+    monitor_youtube_streams(extractor=FakeExtractor(None))
+    monitor_youtube_streams(extractor=FakeExtractor(_live("video-2")))
+    monitor_youtube_streams(extractor=FakeExtractor(_live("video-2")))
+
+    assert calls == [
+        "https://www.youtube.com/watch?v=video-2",
+        "https://www.youtube.com/watch?v=video-2",
+    ]
+    state = db.session.get(YoutubeStreamState, CHANNEL_ID)
+    assert state.last_opened_stream_id == "video-2"

@@ -124,3 +124,24 @@ def test_resume_sets_baseline_pending(client):
     config = set_twitch_monitor_enabled(True)
     assert config.enabled is True
     assert config.baseline_pending is True
+
+
+def test_reenabled_channel_establishes_its_own_baseline(client, monkeypatch):
+    channel = _add_channel()
+    channel.baseline_pending = True
+    state = TwitchStreamState(
+        twitch_user_id="123",
+        is_live=False,
+        stream_id=None,
+        last_processed_stream_id="stream-old",
+    )
+    db.session.add(state)
+    db.session.commit()
+    opened = []
+    monkeypatch.setattr("app.twitch.monitor.webbrowser.open", lambda *args, **kwargs: opened.append(args[0]) or True)
+
+    monitor_twitch_streams(FakeTwitchClient([_stream("123", "stream-current")]))
+
+    assert opened == []
+    assert channel.baseline_pending is False
+    assert state.last_processed_stream_id == "stream-current"

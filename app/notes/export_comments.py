@@ -308,7 +308,7 @@ def export_channel_comments_to_md(channel_id, output_dir=None):
         return value or "channel"
 
     channel_title = channel.get("channel_title") or channel_id
-    filename = f"comment_{safe_filename(channel_title)}.md"
+    filename = f"comments_{safe_filename(channel_title)}.md"
     file_path = Path(output_dir) / filename
 
     lines = [

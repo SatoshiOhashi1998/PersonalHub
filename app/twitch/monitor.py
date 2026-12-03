@@ -68,7 +68,10 @@ def monitor_twitch_streams(client=None, open_browser=True):
 
     client = client or TwitchAPIClient()
     try:
-        streams = client.get_streams([channel.twitch_user_id for channel in channels])
+        user_ids = [channel.twitch_user_id for channel in channels]
+        streams = []
+        for offset in range(0, len(user_ids), 100):
+            streams.extend(client.get_streams(user_ids[offset:offset + 100]))
     except TwitchAPIError:
         logger.exception("Twitch配信状況の取得に失敗しました。前回の状態を維持します。")
         raise

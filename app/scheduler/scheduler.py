@@ -4,6 +4,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from .markdown_jobs import register_markdown_jobs
 from .others_jobs import register_others_jobs
+from .twitch_jobs import register_twitch_monitor_job
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,11 @@ class Scheduler:
 
         register_others_jobs(
             scheduler=self,
+        )
+
+        register_twitch_monitor_job(
+            scheduler=self,
+            app=self.app,
         )
 
         self.scheduler.start()

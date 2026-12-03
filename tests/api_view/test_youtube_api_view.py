@@ -230,3 +230,95 @@ def test_youtube_cache_video_detail_not_found(client):
         response = client.get("/api/youtube/cache/videos/missing")
 
     assert_error(response, 404)
+
+
+def test_youtube_channel_tags_get(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(get_channel_tags=lambda channel_id: ["勉強", "音楽"])
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.get("/api/youtube/cache/channels/channel1/tags")
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] == {
+        "channel_id": "channel1",
+        "tags": ["勉強", "音楽"],
+    }
+
+
+def test_youtube_channel_tags_insert(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(
+        insert_channel_tag=lambda channel_id, tag: ["勉強", tag],
+    )
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.post(
+            "/api/youtube/cache/channels/channel1/tags",
+            json={"tag": "音楽"},
+        )
+
+    assert response.status_code == 200
+    assert response.get_json()["data"]["tags"] == ["勉強", "音楽"]
+
+
+def test_youtube_channel_tags_update(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(
+        update_channel_tag=lambda channel_id, old_tag, new_tag: ["学習"],
+    )
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.put(
+            "/api/youtube/cache/channels/channel1/tags",
+            json={"old_tag": "勉強", "new_tag": "学習"},
+        )
+
+    assert response.status_code == 200
+    assert response.get_json()["data"]["tags"] == ["学習"]
+
+
+def test_youtube_channel_tags_delete(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(
+        delete_channel_tag=lambda channel_id, tag: [],
+    )
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.delete(
+            "/api/youtube/cache/channels/channel1/tags",
+            json={"tag": "勉強"},
+        )
+
+    assert response.status_code == 200
+    assert response.get_json()["data"]["tags"] == []
+
+
+def test_youtube_channel_tags_validation_error(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(
+        insert_channel_tag=lambda channel_id, tag: (_ for _ in ()).throw(ValueError("タグを空にすることはできません。")),
+    )
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.post(
+            "/api/youtube/cache/channels/channel1/tags",
+            json={"tag": " "},
+        )
+
+    assert_error(response, 400, "タグ")

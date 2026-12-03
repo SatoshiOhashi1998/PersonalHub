@@ -83,6 +83,7 @@ def monitor_twitch_streams(client=None, open_browser=True):
         state = TwitchStreamState.query.filter_by(
             twitch_user_id=channel.twitch_user_id
         ).first()
+        is_first_observation = state is None
         if state is None:
             state = TwitchStreamState(twitch_user_id=channel.twitch_user_id)
             db.session.add(state)
@@ -92,7 +93,10 @@ def monitor_twitch_streams(client=None, open_browser=True):
 
         if stream:
             current_stream_id = str(stream["id"])
-            is_new_stream = bool(was_live and previous_stream_id != current_stream_id) or not was_live
+            is_new_stream = (
+                not is_first_observation
+                and (not was_live or previous_stream_id != current_stream_id)
+            )
             state.is_live = True
             state.stream_id = current_stream_id
             state.title = stream.get("title", "")
@@ -101,7 +105,16 @@ def monitor_twitch_streams(client=None, open_browser=True):
             state.thumbnail_url = stream.get("thumbnail_url", "")
             state.stream_url = f"https://www.twitch.tv/{channel.user_login}"
 
-            if is_new_stream and not baseline and channel.auto_open:
+            should_open = (
+                is_new_stream
+                or (
+                    not is_first_observation
+                    and was_live
+                    and previous_stream_id == current_stream_id
+                    and state.last_opened_stream_id != current_stream_id
+                )
+            )
+            if should_open and not baseline and channel.auto_open:
                 opened = webbrowser.open(state.stream_url, new=2) if open_browser else True
                 if opened:
                     state.last_opened_stream_id = current_stream_id

@@ -3,7 +3,11 @@ from datetime import datetime
 from pathlib import Path
 
 from app.models import db, Comment, VideoDataModel
-from app.notes.export_comments import (\n    export_today_comments_to_md,\n    export_tag_comments_to_md,\n    get_export_directory,\n)
+from app.notes.export_comments import (
+    export_today_comments_to_md,
+    export_tag_comments_to_md,
+    get_export_directory,
+)
 
 
 class TestExportTodayCommentsToMd:
@@ -257,12 +261,14 @@ def test_export_tag_comments_groups_channels_and_excludes_watch_dates(
         ])
         db.session.commit()
 
-        cache_db = type("FakeYouTubeDB", (), {
-            "list_channel_ids_by_tag": lambda self, tag: ["channel-a", "channel-b"],
-            "list_all_channels": lambda self: channels,
-            "count_videos": lambda self, **kwargs: len(videos),
-            "list_video_details": lambda self, **kwargs: videos,
-        })()
+        from types import SimpleNamespace
+
+        cache_db = SimpleNamespace(
+            list_channel_ids_by_tag=lambda tag: ["channel-a", "channel-b"],
+            list_all_channels=lambda: channels,
+            count_videos=lambda **kwargs: len(videos),
+            list_video_details=lambda **kwargs: videos,
+        )
 
         with patch(
             "myutils.youtube_api.youtube_db.YouTubeDB",
@@ -290,9 +296,11 @@ def test_export_tag_comments_rejects_unknown_tag(app, tmp_path):
     from unittest.mock import patch
 
     with app.app_context():
-        cache_db = type("FakeYouTubeDB", (), {
-            "list_channel_ids_by_tag": lambda self, tag: [],
-        })()
+        from types import SimpleNamespace
+
+        cache_db = SimpleNamespace(
+            list_channel_ids_by_tag=lambda tag: [],
+        )
         with patch(
             "myutils.youtube_api.youtube_db.YouTubeDB",
             return_value=cache_db,

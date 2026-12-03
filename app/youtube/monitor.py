@@ -158,14 +158,21 @@ def _fetch_live_stream(channel, *, extractor=None):
     try:
         info = (extractor or _extract_info)(url, flat=False)
     except (DownloadError, UserNotLive) as exc:
+        if isinstance(exc, UserNotLive):
+            return None
         message = str(exc).lower()
-        # yt-dlp can report the absence of a current live broadcast as an
-        # extractor-level "no live stream" result. Other errors remain errors.
-        if (
-            "does not have a live stream" in message
-            or "no live stream" in message
-            or "not currently live" in message
-            or "no live videos" in message
+        # yt-dlp reports channels without a current broadcast with a
+        # UserNotLive-style error. Authentication, network and extractor
+        # failures remain errors so they cannot be mistaken for offline.
+        if any(
+            phrase in message
+            for phrase in (
+                "does not have a live stream",
+                "no live stream",
+                "not currently live",
+                "no live videos",
+                "will begin in",
+            )
         ):
             return None
         raise

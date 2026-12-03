@@ -17,7 +17,7 @@ def normalize_twitch_login(value):
         raise ValueError("TwitchチャンネルURLまたはログイン名を指定してください。")
     value = value.strip()
     if value.startswith(("https://", "http://")):
-        match = re.fullmatch(r"https?://(?:www\\.)?twitch\\.tv/([a-zA-Z0-9_]{1,25})/?", value, re.IGNORECASE)
+        match = re.fullmatch(r"https?://(?:www\.)?twitch\.tv/([a-zA-Z0-9_]{1,25})/?", value, re.IGNORECASE)
         if not match:
             raise ValueError("有効なTwitchチャンネルURLを指定してください。")
         value = match.group(1)

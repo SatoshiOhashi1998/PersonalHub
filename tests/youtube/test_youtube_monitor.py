@@ -180,3 +180,16 @@ def test_browser_open_failure_is_retried(client, monkeypatch):
     ]
     state = db.session.get(YoutubeStreamState, CHANNEL_ID)
     assert state.last_opened_stream_id == "video-2"
+
+def test_yt_dlp_not_live_result_is_treated_as_offline(client):
+    from yt_dlp.utils import DownloadError
+
+    _add_channel()
+    result = monitor_youtube_streams(
+        extractor=FakeExtractor(error=DownloadError("The channel is not currently live"))
+    )
+
+    assert result["checked"] == 1
+    assert result["errors"] == 0
+    state = db.session.get(YoutubeStreamState, CHANNEL_ID)
+    assert state.is_live is False

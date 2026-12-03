@@ -244,10 +244,6 @@ def monitor_youtube_streams(*, extractor=None, open_browser=True):
 
         if live:
             stream_id = live["stream_id"]
-            was_live = state.is_live
-            previous_stream_id = state.stream_id
-            is_new_stream = not was_live or previous_stream_id != stream_id
-
             state.is_live = True
             state.stream_id = stream_id
             state.title = live["title"]

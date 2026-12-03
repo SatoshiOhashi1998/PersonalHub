@@ -103,7 +103,7 @@ def monitor_twitch_streams(client=None, open_browser=True):
 
             # The first observation after startup/resume, or after adding a channel,
             # establishes a baseline and must never launch an already-live stream.
-            if baseline or is_first_observation or not channel.auto_open:
+            if baseline or channel.baseline_pending or is_first_observation or not channel.auto_open:
                 state.last_processed_stream_id = current_stream_id
             elif state.last_processed_stream_id != current_stream_id:
                 try:
@@ -125,6 +125,7 @@ def monitor_twitch_streams(client=None, open_browser=True):
             state.stream_url = None
 
         state.detected_at = now
+        channel.baseline_pending = False
 
     config.baseline_pending = False
     db.session.commit()
@@ -140,6 +141,7 @@ def serialize_twitch_channel(channel):
         "user_login": channel.user_login,
         "channel_url": channel.channel_url,
         "is_monitoring": channel.is_monitoring,
+        "baseline_pending": channel.baseline_pending,
         "auto_open": channel.auto_open,
         "state": state.to_dict() if state else None,
     }

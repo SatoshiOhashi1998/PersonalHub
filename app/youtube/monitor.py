@@ -195,7 +195,7 @@ def _fetch_live_stream(channel, *, extractor=None):
         "stream_id": str(stream_id),
         "title": live.get("title") or "",
         "thumbnail_url": thumbnail_url,
-        "stream_url": live.get("webpage_url") or f"https://www.youtube.com/watch?v={stream_id}",
+        "stream_url": f"http://localhost:5000/react/MediaPlayer/watch?v={stream_id}&type=youtube",
         "started_at": started_at,
     }
 

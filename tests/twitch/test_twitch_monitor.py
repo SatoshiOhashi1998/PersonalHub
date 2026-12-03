@@ -127,6 +127,8 @@ def test_resume_sets_baseline_pending(client):
 
 
 def test_reenabled_channel_establishes_its_own_baseline(client, monkeypatch):
+    db.session.add(TwitchMonitorConfig(id=1, enabled=True, baseline_pending=False))
+    db.session.commit()
     channel = _add_channel()
     channel.baseline_pending = True
     state = TwitchStreamState(

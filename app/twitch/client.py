@@ -97,3 +97,14 @@ class TwitchAPIClient:
             return []
         params = [("user_id", user_id) for user_id in unique_ids]
         return self._request("streams", params)
+
+
+_default_client = None
+
+
+def get_twitch_client():
+    """Return a process-wide client so the app access token is reused."""
+    global _default_client
+    if _default_client is None:
+        _default_client = TwitchAPIClient()
+    return _default_client

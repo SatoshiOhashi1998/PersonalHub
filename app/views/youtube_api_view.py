@@ -13,6 +13,7 @@ from app.youtube.youtube_api import (
     fetch_youtube_videos,
 )
 from app.utils.api_response import success, error
+from app.notes.export_comments import export_channel_comments_to_md
 
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -190,6 +191,35 @@ def register_youtube_routes(api_bp):
         except Exception as e:
             traceback.print_exc()
             return error(str(e), 500)
+
+    @api_bp.route("/api/youtube/comments/export", methods=["POST"])
+    def export_youtube_channel_comments():
+        """指定チャンネルのPersonalHubコメントをMarkdown出力する。"""
+        import re
+
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error("JSONオブジェクトでリクエストしてください。", 400)
+
+        channel_id = data.get("channel_id")
+        if not isinstance(channel_id, str):
+            return error("有効なYouTubeチャンネルIDを指定してください。", 400)
+
+        channel_id = channel_id.strip()
+        if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", channel_id):
+            return error("有効なYouTubeチャンネルIDを指定してください。", 400)
+
+        try:
+            result = export_channel_comments_to_md(channel_id)
+            return success(
+                data=result,
+                message="チャンネルコメントをMarkdownに出力しました。",
+            )
+        except ValueError as e:
+            return error(str(e), 400)
+        except Exception as e:
+            traceback.print_exc()
+            return error(f"チャンネルコメントの出力に失敗しました: {e}", 500)
 
     @api_bp.route("/api/youtube/cache/refresh", methods=["POST"])
     def refresh_youtube_video_cache():

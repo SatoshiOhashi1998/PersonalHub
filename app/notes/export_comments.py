@@ -504,7 +504,7 @@ def export_tag_comments_to_md(tag, output_dir=None):
                     "",
                 ])
 
-    file_path.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+    file_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     return {
         "tag": tag,
         "channel_count": len(channel_ids),

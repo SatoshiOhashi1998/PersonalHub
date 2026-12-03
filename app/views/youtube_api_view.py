@@ -164,8 +164,10 @@ def register_youtube_routes(api_bp):
                 "channel_id": channel_id,
                 "start_date": start_date,
                 "end_date": end_date,
-                "channel_ids": channel_ids,
             }
+            if tag is not None:
+                filters["channel_ids"] = channel_ids
+
             total = cache_db.count_videos(**filters)
             items = cache_db.list_video_details(
                 limit=per_page,

@@ -75,6 +75,9 @@ def register_twitch_routes(api_bp):
                     db.session.delete(channel)
                     channel = replacement
 
+            if data.get("is_monitoring") is True and not channel.is_monitoring:
+                channel.baseline_pending = True
+
             for key in ("is_monitoring", "auto_open"):
                 if key in data:
                     setattr(channel, key, data[key])

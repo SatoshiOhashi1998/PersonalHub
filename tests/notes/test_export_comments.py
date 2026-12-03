@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.models import db, Comment, VideoDataModel
-from app.notes.export_comments import export_today_comments_to_md
+from app.notes.export_comments import export_today_comments_to_md, get_export_directory
 
 
 class TestExportTodayCommentsToMd:
@@ -193,3 +193,14 @@ class TestExportTodayCommentsToMd:
 
             assert "JSTテスト" in content
             assert "comments_2026-09-08.md" in str(result)
+
+
+def test_export_directory_uses_root_and_relative_subdirectory(tmp_path, monkeypatch):
+    root = tmp_path / "exports"
+    monkeypatch.setenv("EXPORT_DIR", str(root))
+    monkeypatch.setenv("DAILY_EXPORT_DIR", "daily")
+
+    output_dir = get_export_directory("DAILY_EXPORT_DIR", "daily")
+
+    assert output_dir == root / "daily"
+    assert output_dir.is_dir()

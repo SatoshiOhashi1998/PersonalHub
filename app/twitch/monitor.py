@@ -66,7 +66,7 @@ def monitor_twitch_streams(client=None, open_browser=True):
         db.session.commit()
         return {"enabled": True, "checked": 0, "started": 0}
 
-    client = client or TwitchAPIClient()
+    client = client or get_twitch_client()
     try:
         user_ids = [channel.twitch_user_id for channel in channels]
         streams = []

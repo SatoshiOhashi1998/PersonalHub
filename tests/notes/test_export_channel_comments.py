@@ -60,6 +60,13 @@ def test_export_channel_comments_groups_comments_by_video(
             ),
             Comment(
                 video_id="video-1",
+                author="視聴記録",
+                media_type="youtube",
+                content="視聴日: 2026-12-01 2回",
+                created_at=datetime(2026, 12, 1, 13, 0),
+            ),
+            Comment(
+                video_id="video-1",
                 author="別メディア",
                 media_type="video",
                 content="対象外コメント",
@@ -82,6 +89,8 @@ def test_export_channel_comments_groups_comments_by_video(
     assert "## 動画タイトル2" in markdown
     assert "動画1のコメント" in markdown
     assert "動画2のコメント" in markdown
+    assert "視聴日: 2026-12-01" not in markdown
+    assert "視聴記録" not in markdown
     assert "対象外コメント" not in markdown
 
 

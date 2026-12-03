@@ -337,7 +337,11 @@ def export_channel_comments_to_md(channel_id, output_dir=None):
         ])
 
         for comment in video_comments:
-            created_at = _to_jst(comment.created_at)
+            created_at = comment.created_at
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=JST)
+            else:
+                created_at = created_at.astimezone(JST)
             lines.extend([
                 f"### {created_at:%Y-%m-%d %H:%M:%S} - {comment.author or 'ゲスト'}",
                 "",
@@ -345,7 +349,7 @@ def export_channel_comments_to_md(channel_id, output_dir=None):
                 "",
             ])
 
-    file_path.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+    file_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     return {
         "channel_id": channel_id,
         "channel_title": channel_title,

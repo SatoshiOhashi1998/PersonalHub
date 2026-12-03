@@ -88,15 +88,8 @@ def monitor_twitch_streams(client=None, open_browser=True):
             state = TwitchStreamState(twitch_user_id=channel.twitch_user_id)
             db.session.add(state)
 
-        previous_stream_id = state.stream_id
-        was_live = state.is_live
-
         if stream:
             current_stream_id = str(stream["id"])
-            is_new_stream = (
-                not is_first_observation
-                and (not was_live or previous_stream_id != current_stream_id)
-            )
             state.is_live = True
             state.stream_id = current_stream_id
             state.title = stream.get("title", "")
@@ -105,19 +98,15 @@ def monitor_twitch_streams(client=None, open_browser=True):
             state.thumbnail_url = stream.get("thumbnail_url", "")
             state.stream_url = f"https://www.twitch.tv/{channel.user_login}"
 
-            should_open = (
-                is_new_stream
-                or (
-                    not is_first_observation
-                    and was_live
-                    and previous_stream_id == current_stream_id
-                    and state.last_opened_stream_id != current_stream_id
-                )
-            )
-            if should_open and not baseline and channel.auto_open:
+            # The first observation after startup/resume, or after adding a channel,
+            # establishes a baseline and must never launch an already-live stream.
+            if baseline or is_first_observation or not channel.auto_open:
+                state.last_processed_stream_id = current_stream_id
+            elif state.last_processed_stream_id != current_stream_id:
                 opened = webbrowser.open(state.stream_url, new=2) if open_browser else True
                 if opened:
                     state.last_opened_stream_id = current_stream_id
+                    state.last_processed_stream_id = current_stream_id
                     started_count += 1
         else:
             state.is_live = False

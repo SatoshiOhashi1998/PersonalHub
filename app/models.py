@@ -72,6 +72,7 @@ class TwitchChannel(db.Model):
     user_login = db.Column(db.String(25), nullable=False, index=True)
     channel_url = db.Column(db.String(255), nullable=False)
     is_monitoring = db.Column(db.Boolean, nullable=False, default=True)
+    baseline_pending = db.Column(db.Boolean, nullable=False, default=True)
     auto_open = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(
@@ -87,6 +88,7 @@ class TwitchChannel(db.Model):
             "user_login": self.user_login,
             "channel_url": self.channel_url,
             "is_monitoring": self.is_monitoring,
+            "baseline_pending": self.baseline_pending,
             "auto_open": self.auto_open,
         }
 

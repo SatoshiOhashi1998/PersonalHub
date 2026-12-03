@@ -13,7 +13,7 @@ from app.youtube.youtube_api import (
     fetch_youtube_videos,
 )
 from app.utils.api_response import success, error
-from app.notes.export_comments import export_channel_comments_to_md
+from app.notes.export_comments import (\n    export_channel_comments_to_md,\n    export_tag_comments_to_md,\n)
 
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -131,6 +131,11 @@ def register_youtube_routes(api_bp):
             keyword = request.args.get("q", "").strip() or None
             search_field = request.args.get("search_field", "all")
             channel_id = request.args.get("channel_id") or None
+            tag = request.args.get("tag")
+            if tag is not None:
+                tag = tag.strip()
+                if not tag:
+                    return error("タグを指定してください。", 400)
             start_date = request.args.get("start_date") or None
             end_date = request.args.get("end_date") or None
             sort_by = request.args.get("sort_by", "published_at")
@@ -148,12 +153,18 @@ def register_youtube_routes(api_bp):
                 return error("start_date must be before or equal to end_date", 400)
 
             cache_db = YouTubeDB()
+            channel_ids = (
+                cache_db.list_channel_ids_by_tag(tag)
+                if tag is not None
+                else None
+            )
             filters = {
                 "keyword": keyword,
                 "search_field": search_field,
                 "channel_id": channel_id,
                 "start_date": start_date,
                 "end_date": end_date,
+                "channel_ids": channel_ids,
             }
             total = cache_db.count_videos(**filters)
             items = cache_db.list_video_details(
@@ -188,6 +199,17 @@ def register_youtube_routes(api_bp):
 
         try:
             return success(YouTubeDB().list_all_channels())
+        except Exception as e:
+            traceback.print_exc()
+            return error(str(e), 500)
+
+    @api_bp.route("/api/youtube/cache/tags", methods=["GET"])
+    def list_youtube_cache_tags():
+        """全チャンネルに登録されたタグ一覧を返す。"""
+        from myutils.youtube_api.youtube_db import YouTubeDB
+
+        try:
+            return success(YouTubeDB().list_tags())
         except Exception as e:
             traceback.print_exc()
             return error(str(e), 500)
@@ -262,6 +284,29 @@ def register_youtube_routes(api_bp):
         except Exception as e:
             traceback.print_exc()
             return error(f"チャンネルコメントの出力に失敗しました: {e}", 500)
+
+    @api_bp.route("/api/youtube/comments/export-by-tag", methods=["POST"])
+    def export_youtube_tag_comments():
+        """指定タグが付いた全チャンネルのコメントをMarkdown出力する。"""
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return error("JSONオブジェクトでリクエストしてください。", 400)
+
+        tag = data.get("tag")
+        if not isinstance(tag, str) or not tag.strip():
+            return error("タグを指定してください。", 400)
+
+        try:
+            result = export_tag_comments_to_md(tag.strip())
+            return success(
+                data=result,
+                message="タグのコメントをMarkdownに出力しました。",
+            )
+        except ValueError as e:
+            return error(str(e), 400)
+        except Exception as e:
+            traceback.print_exc()
+            return error(f"タグコメントの出力に失敗しました: {e}", 500)
 
     @api_bp.route("/api/youtube/cache/refresh", methods=["POST"])
     def refresh_youtube_video_cache():

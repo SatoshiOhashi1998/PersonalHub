@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import yt_dlp
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadError, UserNotLive
 
 from app.models import (
     db,
@@ -157,7 +157,7 @@ def _fetch_live_stream(channel, *, extractor=None):
     url = f"{channel.channel_url}/live"
     try:
         info = (extractor or _extract_info)(url, flat=False)
-    except DownloadError as exc:
+    except (DownloadError, UserNotLive) as exc:
         message = str(exc).lower()
         # yt-dlp can report the absence of a current live broadcast as an
         # extractor-level "no live stream" result. Other errors remain errors.
@@ -258,7 +258,7 @@ def monitor_youtube_streams(*, extractor=None, open_browser=True):
             baseline = channel.baseline_pending or first_observation
             if baseline or not channel.auto_open:
                 state.last_processed_stream_id = stream_id
-            elif is_new_stream and state.last_processed_stream_id != stream_id:
+            elif state.last_processed_stream_id != stream_id:
                 try:
                     opened = webbrowser.open(state.stream_url, new=2) if open_browser else True
                 except Exception:

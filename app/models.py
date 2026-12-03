@@ -110,6 +110,7 @@ class TwitchStreamState(db.Model):
     stream_url = db.Column(db.String(255), nullable=True)
     detected_at = db.Column(db.String(40), nullable=True)
     last_opened_stream_id = db.Column(db.String(64), nullable=True)
+    last_processed_stream_id = db.Column(db.String(64), nullable=True)
 
     def to_dict(self):
         return {
@@ -123,6 +124,7 @@ class TwitchStreamState(db.Model):
             "stream_url": self.stream_url,
             "detected_at": self.detected_at,
             "last_opened_stream_id": self.last_opened_stream_id,
+            "last_processed_stream_id": self.last_processed_stream_id,
         }
 
 

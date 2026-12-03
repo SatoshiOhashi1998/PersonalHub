@@ -216,7 +216,7 @@ def register_youtube_routes(api_bp):
                 message="チャンネルコメントをMarkdownに出力しました。",
             )
         except ValueError as e:
-            return error(str(e), 404)
+            return error(str(e), 400)
         except Exception as e:
             traceback.print_exc()
             return error(f"チャンネルコメントの出力に失敗しました: {e}", 500)

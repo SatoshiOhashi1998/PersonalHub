@@ -187,7 +187,7 @@ def register_youtube_routes(api_bp):
         from myutils.youtube_api.youtube_db import YouTubeDB
 
         try:
-            return success(YouTubeDB().list_channels())
+            return success(YouTubeDB().list_all_channels())
         except Exception as e:
             traceback.print_exc()
             return error(str(e), 500)

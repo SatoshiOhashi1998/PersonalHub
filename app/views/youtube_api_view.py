@@ -187,10 +187,52 @@ def register_youtube_routes(api_bp):
         from myutils.youtube_api.youtube_db import YouTubeDB
 
         try:
-            return success(YouTubeDB().list_channels())
+            return success(YouTubeDB().list_all_channels())
         except Exception as e:
             traceback.print_exc()
             return error(str(e), 500)
+
+    @api_bp.route("/api/youtube/cache/channels/<channel_id>/tags", methods=["GET", "POST", "PUT", "DELETE"])
+    def manage_youtube_channel_tags(channel_id):
+        """チャンネル単位のタグを取得・追加・更新・削除する。"""
+        from myutils.youtube_api.youtube_db import YouTubeDB
+
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return error("JSONオブジェクトでリクエストしてください。", 400)
+
+        cache_db = YouTubeDB()
+
+        try:
+            if request.method == "GET":
+                return success({
+                    "channel_id": channel_id,
+                    "tags": cache_db.get_channel_tags(channel_id),
+                })
+
+            if request.method == "POST":
+                tags = cache_db.insert_channel_tag(channel_id, data.get("tag"))
+                message = "タグを追加しました。"
+            elif request.method == "PUT":
+                tags = cache_db.update_channel_tag(
+                    channel_id,
+                    data.get("old_tag"),
+                    data.get("new_tag"),
+                )
+                message = "タグ名を変更しました。"
+            else:
+                tags = cache_db.delete_channel_tag(channel_id, data.get("tag"))
+                message = "タグを削除しました。"
+
+            return success(
+                data={"channel_id": channel_id, "tags": tags},
+                message=message,
+            )
+        except ValueError as e:
+            return error(str(e), 400)
+        except Exception as e:
+            traceback.print_exc()
+            return error(f"チャンネルタグの操作に失敗しました: {e}", 500)
 
     @api_bp.route("/api/youtube/comments/export", methods=["POST"])
     def export_youtube_channel_comments():

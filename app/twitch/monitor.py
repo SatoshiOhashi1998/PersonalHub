@@ -6,7 +6,7 @@ import webbrowser
 from datetime import datetime, timezone
 
 from app.models import db, TwitchChannel, TwitchMonitorConfig, TwitchStreamState
-from app.twitch.client import TwitchAPIClient, TwitchAPIError
+from app.twitch.client import TwitchAPIClient, TwitchAPIError, get_twitch_client
 
 logger = logging.getLogger(__name__)
 TWITCH_LOGIN_PATTERN = re.compile(r"^[a-zA-Z0-9_]{1,25}$")
@@ -28,7 +28,7 @@ def normalize_twitch_login(value):
 
 def register_twitch_channel(channel_url_or_login, client=None):
     login = normalize_twitch_login(channel_url_or_login)
-    client = client or TwitchAPIClient()
+    client = client or get_twitch_client()
     user = client.get_user_by_login(login)
     if not user:
         raise ValueError("指定されたTwitchチャンネルが見つかりません。")

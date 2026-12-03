@@ -3,7 +3,11 @@ from datetime import datetime
 from pathlib import Path
 
 from app.models import db, Comment, VideoDataModel
-from app.notes.export_comments import export_today_comments_to_md, get_export_directory
+from app.notes.export_comments import (
+    export_today_comments_to_md,
+    export_tag_comments_to_md,
+    get_export_directory,
+)
 
 
 class TestExportTodayCommentsToMd:
@@ -204,3 +208,109 @@ def test_export_directory_uses_root_and_relative_subdirectory(tmp_path, monkeypa
 
     assert output_dir == root / "daily"
     assert output_dir.is_dir()
+
+def test_export_tag_comments_groups_channels_and_excludes_watch_dates(
+    app, tmp_path,
+):
+    from unittest.mock import patch
+
+    from app.models import Comment
+
+    videos = [
+        {
+            "video_id": "video-a",
+            "title": "Video A",
+            "channel_id": "channel-a",
+            "published_at": "2026-01-01T00:00:00Z",
+        },
+        {
+            "video_id": "video-b",
+            "title": "Video B",
+            "channel_id": "channel-b",
+            "published_at": "2026-01-02T00:00:00Z",
+        },
+    ]
+    channels = [
+        {"channel_id": "channel-a", "channel_title": "Channel A"},
+        {"channel_id": "channel-b", "channel_title": "Channel B"},
+    ]
+
+    with app.app_context():
+        db.session.add_all([
+            Comment(
+                video_id="video-a",
+                author="User A",
+                media_type="youtube",
+                content="Aのコメント",
+                created_at=datetime(2026, 1, 3, 10, 0),
+            ),
+            Comment(
+                video_id="video-a",
+                author="Guest",
+                media_type="youtube",
+                content="視聴日: 2026-01-03",
+                created_at=datetime(2026, 1, 3, 11, 0),
+            ),
+            Comment(
+                video_id="video-b",
+                author="User B",
+                media_type="youtube",
+                content="Bのコメント",
+                created_at=datetime(2026, 1, 4, 10, 0),
+            ),
+        ])
+        db.session.commit()
+
+        from types import SimpleNamespace
+
+        cache_db = SimpleNamespace(
+            list_channel_ids_by_tag=lambda tag: ["channel-a", "channel-b"],
+            list_all_channels=lambda: channels,
+            count_videos=lambda **kwargs: len(videos),
+            list_video_details=lambda **kwargs: videos,
+        )
+
+        with patch(
+            "myutils.youtube_api.youtube_db.YouTubeDB",
+            return_value=cache_db,
+        ):
+            result = export_tag_comments_to_md("お気に入り", output_dir=tmp_path)
+
+        output = Path(result["file_path"])
+        content = output.read_text(encoding="utf-8")
+
+        assert output.name == "comments_tag_お気に入り.md"
+        assert result["channel_count"] == 2
+        assert result["video_count"] == 2
+        assert result["comment_count"] == 2
+        assert "## Channel A" in content
+        assert "## Channel B" in content
+        assert "### Video A" in content
+        assert "### Video B" in content
+        assert "Aのコメント" in content
+        assert "Bのコメント" in content
+        assert "視聴日: 2026-01-03" not in content
+
+
+def test_export_tag_comments_rejects_unknown_tag(app, tmp_path):
+    from unittest.mock import patch
+
+    with app.app_context():
+        from types import SimpleNamespace
+
+        cache_db = SimpleNamespace(
+            list_channel_ids_by_tag=lambda tag: [],
+        )
+        with patch(
+            "myutils.youtube_api.youtube_db.YouTubeDB",
+            return_value=cache_db,
+        ):
+            try:
+                export_tag_comments_to_md("unknown", output_dir=tmp_path)
+            except ValueError as exc:
+                assert "チャンネル" in str(exc)
+            else:
+                raise AssertionError("ValueError was not raised")
+
+
+

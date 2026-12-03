@@ -344,3 +344,76 @@ def test_youtube_cache_channel_list_includes_all_cached_channels(client):
 
     assert response.status_code == 200
     assert response.get_json()["data"] == expected
+
+def test_youtube_cache_tag_list_success(client):
+    from types import SimpleNamespace
+
+    cache_db = SimpleNamespace(list_tags=lambda: ["お気に入り", "ゲーム"])
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.get("/api/youtube/cache/tags")
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] == ["お気に入り", "ゲーム"]
+
+
+def test_youtube_cache_video_list_filters_by_tag(client):
+    from types import SimpleNamespace
+
+    captured = {}
+    cache_db = SimpleNamespace(
+        list_channel_ids_by_tag=lambda tag: ["channel1", "channel2"],
+        count_videos=lambda **kwargs: captured.update({"count": kwargs}) or 2,
+        count_channels=lambda: 2,
+        list_video_details=lambda **kwargs: captured.update({"list": kwargs}) or [],
+    )
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.get("/api/youtube/cache/videos?tag=お気に入り")
+
+    assert response.status_code == 200
+    assert captured["count"]["channel_ids"] == ["channel1", "channel2"]
+    assert captured["list"]["channel_ids"] == ["channel1", "channel2"]
+    assert response.get_json()["data"]["pagination"]["total"] == 2
+
+
+def test_youtube_cache_video_list_rejects_blank_tag(client):
+    response = client.get("/api/youtube/cache/videos?tag=%20%20")
+    assert_error(response, 400, "タグ")
+
+
+def test_youtube_tag_comment_export_validation(client):
+    response = client.post(
+        "/api/youtube/comments/export-by-tag",
+        json={"tag": " "},
+    )
+    assert_error(response, 400, "タグ")
+
+
+def test_youtube_tag_comment_export_success(client):
+    expected = {
+        "tag": "お気に入り",
+        "channel_count": 2,
+        "video_count": 5,
+        "comment_count": 3,
+        "file_path": "D:/exports/comments_tag_お気に入り.md",
+    }
+    with patch(
+        "app.views.youtube_api_view.export_tag_comments_to_md",
+        return_value=expected,
+    ) as export:
+        response = client.post(
+            "/api/youtube/comments/export-by-tag",
+            json={"tag": " お気に入り "},
+        )
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] == expected
+    export.assert_called_once_with("お気に入り")
+
+
+

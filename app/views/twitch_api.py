@@ -58,6 +58,10 @@ def register_twitch_routes(api_bp):
         if not isinstance(data, dict):
             return error("JSONオブジェクトでリクエストしてください。", 400)
 
+        for key in ("is_monitoring", "auto_open"):
+            if key in data and not isinstance(data[key], bool):
+                return error(f"{key}はbooleanで指定してください。", 400)
+
         try:
             if "channel_url" in data or "user_login" in data:
                 value = data.get("channel_url") or data.get("user_login")
@@ -73,8 +77,6 @@ def register_twitch_routes(api_bp):
 
             for key in ("is_monitoring", "auto_open"):
                 if key in data:
-                    if not isinstance(data[key], bool):
-                        return error(f"{key}はbooleanで指定してください。", 400)
                     setattr(channel, key, data[key])
 
             db.session.commit()

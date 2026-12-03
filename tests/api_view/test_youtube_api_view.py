@@ -322,3 +322,25 @@ def test_youtube_channel_tags_validation_error(client):
         )
 
     assert_error(response, 400, "タグ")
+
+
+def test_youtube_cache_channel_list_includes_all_cached_channels(client):
+    from types import SimpleNamespace
+
+    expected = [
+        {
+            "channel_id": "channel1",
+            "channel_title": "Channel",
+            "video_count": 0,
+            "tags": ["勉強"],
+        }
+    ]
+    cache_db = SimpleNamespace(list_all_channels=lambda: expected)
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.get("/api/youtube/cache/channels")
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] == expected

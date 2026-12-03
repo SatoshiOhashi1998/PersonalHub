@@ -170,12 +170,21 @@ def _fetch_live_stream(channel, *, extractor=None):
     stream_id = live.get("id") or live.get("url")
     if not stream_id:
         raise RuntimeError("配信動画IDを取得できませんでした。")
+    thumbnails = live.get("thumbnails") or []
+    thumbnail_url = live.get("thumbnail")
+    if not thumbnail_url and thumbnails:
+        thumbnail_url = thumbnails[-1].get("url")
+
+    started_at = live.get("release_timestamp") or live.get("timestamp")
+    if isinstance(started_at, (int, float)):
+        started_at = datetime.fromtimestamp(started_at, timezone.utc).isoformat()
+
     return {
         "stream_id": str(stream_id),
         "title": live.get("title") or "",
-        "thumbnail_url": live.get("thumbnail") or live.get("thumbnails", [{}])[-1].get("url"),
+        "thumbnail_url": thumbnail_url,
         "stream_url": live.get("webpage_url") or f"https://www.youtube.com/watch?v={stream_id}",
-        "started_at": live.get("release_timestamp") or live.get("timestamp"),
+        "started_at": started_at,
     }
 
 

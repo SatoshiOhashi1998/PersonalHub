@@ -291,6 +291,13 @@ def export_channel_comments_to_md(channel_id, output_dir=None):
             .all()
         )
 
+    # 「視聴日: YYYY-MM-DD」を含むコメントは視聴記録用のため、
+    # チャンネルコメントのMarkdown出力対象から除外する。
+    comments = [
+        comment for comment in comments
+        if not is_watch_date_comment(comment.content)
+    ]
+
     comments_by_video = {}
     for comment in comments:
         comments_by_video.setdefault(comment.video_id, []).append(comment)

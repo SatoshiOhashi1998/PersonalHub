@@ -62,3 +62,82 @@ class Vocabulary(db.Model):
 
     def __repr__(self):
         return f"<Vocabulary {self.word}>"
+
+class TwitchChannel(db.Model):
+    """A Twitch channel registered independently from V-Portal VTuber data."""
+
+    __tablename__ = "twitch_channels"
+
+    twitch_user_id = db.Column(db.String(32), primary_key=True)
+    user_login = db.Column(db.String(25), nullable=False, index=True)
+    channel_url = db.Column(db.String(255), nullable=False)
+    is_monitoring = db.Column(db.Boolean, nullable=False, default=True)
+    auto_open = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )
+
+    def to_dict(self):
+        return {
+            "twitch_user_id": self.twitch_user_id,
+            "user_login": self.user_login,
+            "channel_url": self.channel_url,
+            "is_monitoring": self.is_monitoring,
+            "auto_open": self.auto_open,
+        }
+
+
+class TwitchStreamState(db.Model):
+    """Latest known live state for each registered Twitch channel."""
+
+    __tablename__ = "twitch_stream_states"
+
+    twitch_user_id = db.Column(
+        db.String(32),
+        db.ForeignKey("twitch_channels.twitch_user_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    is_live = db.Column(db.Boolean, nullable=False, default=False)
+    stream_id = db.Column(db.String(64), nullable=True)
+    title = db.Column(db.Text, nullable=True)
+    game_name = db.Column(db.String(255), nullable=True)
+    started_at = db.Column(db.String(40), nullable=True)
+    thumbnail_url = db.Column(db.Text, nullable=True)
+    stream_url = db.Column(db.String(255), nullable=True)
+    detected_at = db.Column(db.String(40), nullable=True)
+    last_opened_stream_id = db.Column(db.String(64), nullable=True)
+
+    def to_dict(self):
+        return {
+            "twitch_user_id": self.twitch_user_id,
+            "is_live": self.is_live,
+            "stream_id": self.stream_id,
+            "title": self.title,
+            "game_name": self.game_name,
+            "started_at": self.started_at,
+            "thumbnail_url": self.thumbnail_url,
+            "stream_url": self.stream_url,
+            "detected_at": self.detected_at,
+            "last_opened_stream_id": self.last_opened_stream_id,
+        }
+
+
+class TwitchMonitorConfig(db.Model):
+    """Singleton configuration controlling the Twitch monitoring loop."""
+
+    __tablename__ = "twitch_monitor_config"
+
+    id = db.Column(db.Integer, primary_key=True, default=1)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    baseline_pending = db.Column(db.Boolean, nullable=False, default=True)
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )
+

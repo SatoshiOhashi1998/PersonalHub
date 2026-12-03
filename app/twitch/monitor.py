@@ -103,7 +103,11 @@ def monitor_twitch_streams(client=None, open_browser=True):
             if baseline or is_first_observation or not channel.auto_open:
                 state.last_processed_stream_id = current_stream_id
             elif state.last_processed_stream_id != current_stream_id:
-                opened = webbrowser.open(state.stream_url, new=2) if open_browser else True
+                try:
+                    opened = webbrowser.open(state.stream_url, new=2) if open_browser else True
+                except Exception:
+                    logger.exception("Twitch配信URLを開けませんでした: %s", state.stream_url)
+                    opened = False
                 if opened:
                     state.last_opened_stream_id = current_stream_id
                     state.last_processed_stream_id = current_stream_id

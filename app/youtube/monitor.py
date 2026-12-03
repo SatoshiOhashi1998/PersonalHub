@@ -161,7 +161,12 @@ def _fetch_live_stream(channel, *, extractor=None):
         message = str(exc).lower()
         # yt-dlp can report the absence of a current live broadcast as an
         # extractor-level "no live stream" result. Other errors remain errors.
-        if "does not have a live stream" in message or "no live stream" in message:
+        if (
+            "does not have a live stream" in message
+            or "no live stream" in message
+            or "not currently live" in message
+            or "no live videos" in message
+        ):
             return None
         raise
     live = _find_live_entry(info)

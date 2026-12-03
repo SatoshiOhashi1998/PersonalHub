@@ -1,6 +1,7 @@
 import re
 import os
 import unicodedata
+from pathlib import Path
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -9,6 +10,21 @@ from app.youtube.youtube_api import fetch_youtube_video_info
 
 
 JST = ZoneInfo("Asia/Tokyo")
+
+
+def get_export_directory(environment_key, default_subdirectory):
+    """EXPORT_DIR配下の用途別出力ディレクトリを取得する。"""
+    root_dir = os.getenv("EXPORT_DIR")
+    if not root_dir:
+        raise ValueError("EXPORT_DIRが環境変数に設定されていません。")
+
+    relative_dir = os.getenv(environment_key, default_subdirectory)
+    if not relative_dir:
+        raise ValueError(f"{environment_key}が環境変数に設定されていません。")
+
+    output_dir = Path(root_dir) / relative_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return output_dir
 
 
 def is_watch_date_comment(content: str) -> bool:
@@ -102,7 +118,7 @@ def export_comments_to_md(output_dir=None, target_date=None):
     - 見出しはUnicode NFC形式に正規化する
     """
     if not output_dir:
-        output_dir = os.getenv("EXPORT_DIR", "./exports")
+        output_dir = get_export_directory("DAILY_EXPORT_DIR", "daily")
 
     if target_date is None:
         raise ValueError("target_dateを指定してください。")
@@ -237,3 +253,103 @@ def export_today_comments_to_md(output_dir=None, now=None):
         output_dir=output_dir,
         target_date=now.date(),
     )
+
+
+def export_channel_comments_to_md(channel_id, output_dir=None):
+    """指定チャンネルのYouTube動画に紐づくPersonalHubコメントをMarkdown出力する。"""
+    from myutils.youtube_api.youtube_db import YouTubeDB
+
+    if not output_dir:
+        output_dir = get_export_directory("CHANNEL_EXPORT_DIR", "channels")
+    else:
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+
+    cache_db = YouTubeDB()
+    channel = cache_db.get_channel_details_by_id(channel_id)
+    if channel is None:
+        raise ValueError("指定したチャンネルは動画キャッシュに存在しません。")
+
+    video_count = cache_db.count_videos(channel_id=channel_id)
+    videos = cache_db.list_video_details(
+        limit=max(video_count, 1),
+        offset=0,
+        channel_id=channel_id,
+        sort_by="published_at",
+        sort_order="asc",
+    )
+    video_ids = [video["video_id"] for video in videos]
+
+    comments = []
+    if video_ids:
+        comments = (
+            Comment.query
+            .filter(
+                Comment.video_id.in_(video_ids),
+                Comment.media_type == "youtube",
+            )
+            .order_by(Comment.created_at.asc(), Comment.id.asc())
+            .all()
+        )
+
+    comments_by_video = {}
+    for comment in comments:
+        comments_by_video.setdefault(comment.video_id, []).append(comment)
+
+    def safe_filename(value):
+        value = unicodedata.normalize("NFC", str(value or "channel"))
+        value = re.sub(r'[\\\\/:*?"<>|]+', "_", value).strip(" ._")
+        return value or "channel"
+
+    channel_title = channel.get("channel_title") or channel_id
+    filename = f"{safe_filename(channel_title)}_{channel_id}.md"
+    file_path = Path(output_dir) / filename
+
+    lines = [
+        "---",
+        f'channel_id: "{channel_id}"',
+        f'channel_title: "{str(channel_title).replace(chr(34), chr(39))}"',
+        f"created: {datetime.now(JST).date().isoformat()}",
+        f"video_count: {len(videos)}",
+        f"comment_count: {len(comments)}",
+        "---",
+        "",
+        f"# {channel_title}",
+        "",
+        f"- 動画数: {len(videos)}件",
+        f"- コメント数: {len(comments)}件",
+        "",
+    ]
+
+    for video in videos:
+        video_comments = comments_by_video.get(video["video_id"], [])
+        if not video_comments:
+            continue
+
+        title = unicodedata.normalize("NFC", str(video.get("title") or video["video_id"]))
+        video_url = f"https://www.youtube.com/watch?v={video['video_id']}"
+        lines.extend([
+            f"## {title}",
+            "",
+            f"- 動画URL: {video_url}",
+            f"- 公開日時: {video.get('published_at') or '不明'}",
+            f"- コメント数: {len(video_comments)}件",
+            "",
+        ])
+
+        for comment in video_comments:
+            created_at = _to_jst(comment.created_at)
+            lines.extend([
+                f"### {created_at:%Y-%m-%d %H:%M:%S} - {comment.author or 'ゲスト'}",
+                "",
+                comment.content or "",
+                "",
+            ])
+
+    file_path.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+    return {
+        "channel_id": channel_id,
+        "channel_title": channel_title,
+        "video_count": len(videos),
+        "comment_count": len(comments),
+        "file_path": str(file_path),
+    }

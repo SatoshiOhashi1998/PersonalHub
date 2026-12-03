@@ -119,7 +119,7 @@ def test_offline_to_live_opens_once(client, monkeypatch):
     monitor_youtube_streams(extractor=FakeExtractor(_live("video-2")))
 
     assert result["started"] == 1
-    assert opened == ["https://www.youtube.com/watch?v=video-2"]
+    assert opened == ["http://localhost:5000/react/MediaPlayer/watch?v=video-2&type=youtube"]
     state = db.session.get(YoutubeStreamState, CHANNEL_ID)
     assert state.last_opened_stream_id == "video-2"
 
@@ -175,8 +175,8 @@ def test_browser_open_failure_is_retried(client, monkeypatch):
     monitor_youtube_streams(extractor=FakeExtractor(_live("video-2")))
 
     assert calls == [
-        "https://www.youtube.com/watch?v=video-2",
-        "https://www.youtube.com/watch?v=video-2",
+        "http://localhost:5000/react/MediaPlayer/watch?v=video-2&type=youtube",
+        "http://localhost:5000/react/MediaPlayer/watch?v=video-2&type=youtube",
     ]
     state = db.session.get(YoutubeStreamState, CHANNEL_ID)
     assert state.last_opened_stream_id == "video-2"

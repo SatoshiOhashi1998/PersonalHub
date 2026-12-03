@@ -4,7 +4,7 @@ import traceback
 
 from flask import request
 
-from app.models import db, TwitchChannel, TwitchMonitorConfig, TwitchStreamState
+from app.models import db, TwitchChannel, TwitchStreamState
 from app.twitch.client import TwitchAPIError
 from app.twitch.monitor import (
     _get_monitor_config,

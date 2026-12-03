@@ -101,7 +101,7 @@ def export_comments_to_md(output_dir=None, target_date=None):
     Args:
         output_dir:
             Markdownファイルの出力先。
-            Noneの場合は環境変数 EXPORT_DIR を使用する。
+            Noneの場合はEXPORT_DIR / DAILY_EXPORT_DIRを使用する。
 
         target_date:
             出力対象の日付。

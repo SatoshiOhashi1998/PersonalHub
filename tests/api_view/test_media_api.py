@@ -292,7 +292,7 @@ def test_media_list_includes_thumbnail_url(
         entry for entry in response.get_json()["data"] if entry["id"] == item.new_name
     )
     assert entry["thumbnail_url"] == "https://example.com/list-thumbnail.jpg"
-    assert item.id in requested_ids
+    assert media_name.rsplit(".", 1)[0] in requested_ids
 
 
 def test_get_youtube_thumbnail_urls_uses_cache_and_quality_fallback(monkeypatch):

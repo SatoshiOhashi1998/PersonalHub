@@ -6,7 +6,6 @@ from app.views.youtube_api_view import register_youtube_routes
 from app.views.markdown_api import register_markdown_routes
 from app.views.calendar_api import register_calendar_routes
 from app.views.clipboard_api import register_clipboard_routes
-from app.views.test_api import register_test_routes
 from app.views.database_api import register_database_routes
 from app.views.vtuber_api import register_vtuber_routes
 from app.views.twitch_api import register_twitch_routes
@@ -21,7 +20,6 @@ register_youtube_routes(api_bp)
 register_markdown_routes(api_bp)
 register_calendar_routes(api_bp)
 register_clipboard_routes(api_bp)
-register_test_routes(api_bp)
 register_database_routes(api_bp)
 register_vtuber_routes(api_bp)
 register_twitch_routes(api_bp)

@@ -145,3 +145,74 @@ class TwitchMonitorConfig(db.Model):
         onupdate=datetime.utcnow,
     )
 
+class YoutubeChannel(db.Model):
+    """A YouTube channel registered independently from V-Portal VTuber data."""
+
+    __tablename__ = "youtube_channels"
+
+    channel_id = db.Column(db.String(24), primary_key=True)
+    channel_name = db.Column(db.String(255), nullable=False)
+    channel_url = db.Column(db.String(500), nullable=False)
+    is_monitoring = db.Column(db.Boolean, nullable=False, default=True)
+    auto_open = db.Column(db.Boolean, nullable=False, default=True)
+    baseline_pending = db.Column(db.Boolean, nullable=False, default=True)
+    last_checked_at = db.Column(db.String(40), nullable=True)
+    last_error = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )
+
+
+class YoutubeStreamState(db.Model):
+    """Latest known live state for each registered YouTube channel."""
+
+    __tablename__ = "youtube_stream_states"
+
+    channel_id = db.Column(
+        db.String(24),
+        db.ForeignKey("youtube_channels.channel_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    is_live = db.Column(db.Boolean, nullable=False, default=False)
+    stream_id = db.Column(db.String(32), nullable=True)
+    title = db.Column(db.Text, nullable=True)
+    thumbnail_url = db.Column(db.Text, nullable=True)
+    stream_url = db.Column(db.String(500), nullable=True)
+    started_at = db.Column(db.String(40), nullable=True)
+    detected_at = db.Column(db.String(40), nullable=True)
+    last_opened_stream_id = db.Column(db.String(32), nullable=True)
+    last_processed_stream_id = db.Column(db.String(32), nullable=True)
+
+    def to_dict(self):
+        return {
+            "channel_id": self.channel_id,
+            "is_live": self.is_live,
+            "stream_id": self.stream_id,
+            "title": self.title,
+            "thumbnail_url": self.thumbnail_url,
+            "stream_url": self.stream_url,
+            "started_at": self.started_at,
+            "detected_at": self.detected_at,
+            "last_opened_stream_id": self.last_opened_stream_id,
+            "last_processed_stream_id": self.last_processed_stream_id,
+        }
+
+
+class YoutubeMonitorConfig(db.Model):
+    """Singleton configuration controlling the YouTube monitoring loop."""
+
+    __tablename__ = "youtube_monitor_config"
+
+    id = db.Column(db.Integer, primary_key=True, default=1)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    baseline_pending = db.Column(db.Boolean, nullable=False, default=True)
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )

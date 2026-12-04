@@ -352,152 +352,6 @@
     </div>
 </section>
 
-<!-- ==================== Clipboard ==================== -->
-
-<section class="section">
-    <h2>Clipboard</h2>
-
-    <div class="operation">
-        <h3>コードをコピー</h3>
-
-        <div class="endpoint">
-            POST /api/clipboard/copy-code
-        </div>
-
-        <p class="description">
-            指定したディレクトリやファイルのコードをクリップボードへコピーします。
-        </p>
-
-        <div class="form-row">
-            <label>
-                Target
-                <input
-                    type="text"
-                    id="clipboard-target"
-                    placeholder="例: app"
-                >
-            </label>
-        </div>
-
-        <div class="form-row">
-            <label>
-                Extensions
-                <input
-                    type="text"
-                    id="clipboard-extensions"
-                    placeholder="例: .py,.js,.jsx"
-                >
-            </label>
-        </div>
-
-        <div class="form-row">
-            <label>
-                Exclude directories
-                <input
-                    type="text"
-                    id="clipboard-exclude-dirs"
-                    placeholder="例: __pycache__,.git"
-                >
-            </label>
-        </div>
-
-        <div class="form-row">
-            <label>
-                Recursive
-                <input
-                    type="checkbox"
-                    id="clipboard-recursive"
-                    checked
-                >
-            </label>
-
-            <button type="button" id="copy-code">
-                実行
-            </button>
-        </div>
-    </div>
-
-    <div class="operation">
-        <h3>ファイルツリーをコピー</h3>
-
-        <div class="endpoint">
-            POST /api/clipboard/copy-file-tree
-        </div>
-
-        <p class="description">
-            指定したディレクトリやファイルのファイルツリーをクリップボードへコピーします。
-        </p>
-
-        <div class="form-row">
-            <label>
-                Target
-                <input
-                    type="text"
-                    id="clipboard-tree-target"
-                    placeholder="例: app"
-                >
-            </label>
-        </div>
-
-        <div class="form-row">
-            <label>
-                Exclude directories
-                <input
-                    type="text"
-                    id="clipboard-tree-exclude-dirs"
-                    placeholder="例: __pycache__,.git"
-                >
-            </label>
-        </div>
-
-        <div class="form-row">
-            <label>
-                Recursive
-                <input
-                    type="checkbox"
-                    id="clipboard-tree-recursive"
-                    checked
-                >
-            </label>
-
-            <button type="button" id="copy-file-tree">
-                実行
-            </button>
-        </div>
-    </div>
-</section>
-
-<!-- ==================== Weather ==================== -->
-
-<section class="section">
-    <h2>Weather</h2>
-
-    <div class="operation">
-        <h3>今日の天気を取得</h3>
-
-        <div class="endpoint">
-            GET /api/weather/get/today
-        </div>
-
-        <button type="button" id="get-today-weather">
-            実行
-        </button>
-    </div>
-
-
-    <div class="operation">
-        <h3>明日の天気を取得</h3>
-
-        <div class="endpoint">
-            GET /api/weather/get/tomorrow
-        </div>
-
-        <button type="button" id="get-tomorrow-weather">
-            実行
-        </button>
-    </div>
-</section>
-
 <!-- ==================== Markdown ==================== -->
 
 <section class="section">
@@ -526,33 +380,6 @@
             </button>
         </div>
     </div>
-
-
-    <div class="operation">
-        <h3>英語語彙を出力</h3>
-
-        <div class="endpoint">
-            GET /api/markdown/export_english
-        </div>
-
-        <button type="button" id="export-english">
-            実行
-        </button>
-    </div>
-
-
-    <div class="operation">
-        <h3>語彙を出力</h3>
-
-        <div class="endpoint">
-            GET /api/markdown/export_vocablary
-        </div>
-
-        <button type="button" id="export-vocabulary">
-            実行
-        </button>
-    </div>
-
 
     <div class="operation">
         <h3>Weekly Noteを作成</h3>
@@ -591,72 +418,37 @@
     </div>
 </section>
 
-<!-- ==================== Media ==================== -->
+<!-- ==================== Weather ==================== -->
 
 <section class="section">
-    <h2>Media</h2>
+    <h2>Weather</h2>
 
     <div class="operation">
-        <h3>動画のOriginal Nameを変更</h3>
+        <h3>今日の天気を取得</h3>
 
         <div class="endpoint">
-            PATCH /api/videos/&lt;video_id&gt;/original-name
+            GET /api/weather/get/today
         </div>
 
-        <div class="form-row">
-            <label>
-                Video ID
-                <input
-                    type="text"
-                    id="video-id"
-                >
-            </label>
-
-            <label>
-                Original Name
-                <input
-                    type="text"
-                    id="video-original-name"
-                >
-            </label>
-
-            <button type="button" id="update-video-name">
-                実行
-            </button>
-        </div>
+        <button type="button" id="get-today-weather">
+            実行
+        </button>
     </div>
 
 
     <div class="operation">
-        <h3>音楽のOriginal Nameを変更</h3>
+        <h3>明日の天気を取得</h3>
 
         <div class="endpoint">
-            PATCH /api/musics/&lt;music_id&gt;/original-name
+            GET /api/weather/get/tomorrow
         </div>
 
-        <div class="form-row">
-            <label>
-                Music ID
-                <input
-                    type="text"
-                    id="music-id"
-                >
-            </label>
-
-            <label>
-                Original Name
-                <input
-                    type="text"
-                    id="music-original-name"
-                >
-            </label>
-
-            <button type="button" id="update-music-name">
-                実行
-            </button>
-        </div>
+        <button type="button" id="get-tomorrow-weather">
+            実行
+        </button>
     </div>
 </section>
+
 
 <!-- ==================== Maintenance ==================== -->
 
@@ -790,19 +582,6 @@
             callApi(url);
         });
 
-
-    document
-        .getElementById("export-english")
-        .addEventListener("click", () => {
-            callApi("/api/markdown/export_english");
-        });
-
-
-    document
-        .getElementById("export-vocabulary")
-        .addEventListener("click", () => {
-            callApi("/api/markdown/export_vocablary");
-        });
 
 
     document
@@ -993,163 +772,6 @@
             );
         });
 
-
-    // ============================================================
-    // Clipboard
-    // ============================================================
-
-    document
-        .getElementById("copy-code")
-        .addEventListener("click", () => {
-            const target =
-                document.getElementById("clipboard-target").value.trim();
-
-            const extensions =
-                parseCommaSeparated(
-                    document.getElementById("clipboard-extensions").value
-                );
-
-            const excludeDirs =
-                parseCommaSeparated(
-                    document.getElementById("clipboard-exclude-dirs").value
-                );
-
-            const recursive =
-                document.getElementById("clipboard-recursive").checked;
-
-            if (!target) {
-                alert("Targetを指定してください。");
-                return;
-            }
-
-            const data = {
-                target: target,
-                extensions: extensions,
-                exclude_dirs: excludeDirs,
-                recursive: recursive,
-            };
-
-            callApi("/api/clipboard/copy-code", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify(data),
-            });
-        });
-
-
-    document
-        .getElementById("copy-file-tree")
-        .addEventListener("click", () => {
-            const target =
-                document.getElementById("clipboard-tree-target").value.trim();
-
-            const excludeDirs =
-                parseCommaSeparated(
-                    document.getElementById("clipboard-tree-exclude-dirs").value
-                );
-
-            const recursive =
-                document.getElementById("clipboard-tree-recursive").checked;
-
-            if (!target) {
-                alert("Targetを指定してください。");
-                return;
-            }
-
-            const data = {
-                target: target,
-                exclude_dirs: excludeDirs,
-                recursive: recursive,
-            };
-
-            callApi("/api/clipboard/copy-file-tree", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify(data),
-            });
-        });
-
-
-    // ============================================================
-    // Media
-    // ============================================================
-
-    document
-        .getElementById("update-video-name")
-        .addEventListener("click", () => {
-            const videoId =
-                document.getElementById("video-id").value.trim();
-
-            const originalName =
-                document
-                    .getElementById("video-original-name")
-                    .value
-                    .trim();
-
-            if (!videoId) {
-                alert("Video IDを指定してください。");
-                return;
-            }
-
-            if (!originalName) {
-                alert("Original Nameを指定してください。");
-                return;
-            }
-
-            callApi(
-                `/api/videos/${encodeURIComponent(videoId)}/original-name`,
-                {
-                    method: "PATCH",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        original_name: originalName,
-                    }),
-                }
-            );
-        });
-
-
-    document
-        .getElementById("update-music-name")
-        .addEventListener("click", () => {
-            const musicId =
-                document.getElementById("music-id").value.trim();
-
-            const originalName =
-                document
-                    .getElementById("music-original-name")
-                    .value
-                    .trim();
-
-            if (!musicId) {
-                alert("Music IDを指定してください。");
-                return;
-            }
-
-            if (!originalName) {
-                alert("Original Nameを指定してください。");
-                return;
-            }
-
-            callApi(
-                `/api/musics/${encodeURIComponent(musicId)}/original-name`,
-                {
-                    method: "PATCH",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        original_name: originalName,
-                    }),
-                }
-            );
-        });
 
 
     // ============================================================

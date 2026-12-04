@@ -34,6 +34,28 @@ def _register_exercise_watch_comment(video_id: str, media_type: str) -> bool:
     return register_watch_comment(video_id, media_type=media_type)
 
 
+def _get_youtube_thumbnail_url(video_id: str) -> str | None:
+    """YouTubeキャッシュからサムネイルURLを取得する。"""
+    try:
+        from myutils.youtube_api.youtube_db import YouTubeDB
+
+        cached_video = YouTubeDB().get_video_details_by_id(video_id)
+        if not cached_video:
+            return None
+
+        for key in ("thumbnail_high", "thumbnail_medium", "thumbnail_default"):
+            url = cached_video.get(key)
+            if isinstance(url, str) and url.strip():
+                return url.strip()
+
+    except Exception:
+        # サムネイル取得失敗でローカルメディアの再生を妨げない。
+        import traceback
+        traceback.print_exc()
+
+    return None
+
+
 def _format_media_item(item, media_type: str) -> dict:
     """メディアモデルをAPIレスポンス形式に変換する。"""
     directory = os.path.dirname(item.path)
@@ -121,9 +143,10 @@ def register_media_routes(api_bp):
             traceback.print_exc()
             db.session.rollback()
 
-        return success(
-            data=_format_media_item(video, "video")
-        )
+        data = _format_media_item(video, "video")
+        data["thumbnail_url"] = _get_youtube_thumbnail_url(video_id)
+
+        return success(data=data)
 
     @api_bp.route(
         "/api/videos/<video_id>/stream",
@@ -190,9 +213,10 @@ def register_media_routes(api_bp):
             traceback.print_exc()
             db.session.rollback()
 
-        return success(
-            data=_format_media_item(music, "audio")
-        )
+        data = _format_media_item(music, "audio")
+        data["thumbnail_url"] = _get_youtube_thumbnail_url(music_id)
+
+        return success(data=data)
 
     @api_bp.route(
         "/api/musics/<music_id>/stream",

@@ -78,7 +78,7 @@ def test_export_channel_comments_groups_comments_by_video(
         result = export_channel_comments_to_md(CHANNEL_ID)
 
     output_path = Path(result["file_path"])
-    assert output_path == export_root / "channels" / f"テストチャンネル_{CHANNEL_ID}.md"
+    assert output_path == export_root / "channels" / "comments_テストチャンネル.md"
     assert output_path.exists()
     assert result["video_count"] == 2
     assert result["comment_count"] == 2

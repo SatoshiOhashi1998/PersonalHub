@@ -155,7 +155,7 @@ def test_youtube_cache_video_list_success(client):
     from types import SimpleNamespace
 
     cache_db = SimpleNamespace(
-        count_videos=lambda keyword=None: 1 if keyword else 12,
+        count_videos=lambda **kwargs: 1 if kwargs.get("keyword") else 12,
         count_channels=lambda: 4,
         list_video_details=lambda **kwargs: [{
             "video_id": "abc123",
@@ -187,7 +187,7 @@ def test_youtube_cache_video_list_clamps_pagination(client):
 
     captured = {}
     cache_db = SimpleNamespace(
-        count_videos=lambda keyword=None: 0,
+        count_videos=lambda **kwargs: 0,
         count_channels=lambda: 0,
         list_video_details=lambda **kwargs: captured.update(kwargs) or [],
     )
@@ -365,7 +365,7 @@ def test_youtube_cache_video_list_filters_by_tag(client):
     captured = {}
     cache_db = SimpleNamespace(
         list_channel_ids_by_tag=lambda tag: ["channel1", "channel2"],
-        count_videos=lambda **kwargs: captured.update({"count": kwargs}) or 2,
+        count_videos=lambda **kwargs: (captured.setdefault("count", kwargs), 2)[1],
         count_channels=lambda: 2,
         list_video_details=lambda **kwargs: captured.update({"list": kwargs}) or [],
     )

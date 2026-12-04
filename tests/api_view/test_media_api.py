@@ -171,14 +171,14 @@ def test_reset_media(client):
     assert "error" not in payload
 
 @pytest.mark.parametrize(
-    ("endpoint", "model", "media_id", "media_name"),
+    ("endpoint", "model", "media_name"),
     [
-        ("/api/videos", VideoDataModel, "video-thumbnail", "video-thumbnail.mp4"),
-        ("/api/musics", MusicDataModel, "audio-thumbnail", "audio-thumbnail.mp3"),
+        ("/api/videos", VideoDataModel, "video-thumbnail.mp4"),
+        ("/api/musics", MusicDataModel, "audio-thumbnail.mp3"),
     ],
 )
 def test_media_info_includes_thumbnail_url(
-    client, monkeypatch, endpoint, model, media_id, media_name
+    client, monkeypatch, endpoint, model, media_name
 ):
     item = _create_media(
         model,

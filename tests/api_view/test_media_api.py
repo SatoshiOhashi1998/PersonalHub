@@ -322,3 +322,67 @@ def test_get_youtube_thumbnail_urls_uses_cache_and_quality_fallback(monkeypatch)
         "medium": "https://example.com/medium.jpg",
         "missing": None,
     }
+
+
+def test_local_thumbnail_lookup_uses_extension_priority(tmp_path, monkeypatch):
+    from app.views.media_api import _get_local_thumbnail_filename
+
+    for name in ("sample.png", "sample.webp", "sample.jpeg", "sample.jpg"):
+        (tmp_path / name).write_bytes(b"image")
+    monkeypatch.setenv("THUMBNAIL_DIR", str(tmp_path))
+
+    assert _get_local_thumbnail_filename("sample") == "sample.jpg"
+
+
+def test_local_thumbnail_lookup_returns_none_when_directory_is_missing(monkeypatch, tmp_path):
+    from app.views.media_api import _get_local_thumbnail_filename
+
+    monkeypatch.setenv("THUMBNAIL_DIR", str(tmp_path / "missing"))
+    assert _get_local_thumbnail_filename("sample") is None
+
+
+def test_media_thumbnail_url_falls_back_to_local_file(tmp_path, monkeypatch):
+    from app.views import media_api
+
+    (tmp_path / "local-id.png").write_bytes(b"image")
+    monkeypatch.setenv("THUMBNAIL_DIR", str(tmp_path))
+    monkeypatch.setattr(media_api, "_get_youtube_thumbnail_url", lambda _video_id: None)
+
+    assert media_api._get_media_thumbnail_url("local-id") == (
+        "/api/media/thumbnails/local-id.png"
+    )
+
+
+def test_media_thumbnail_url_prefers_youtube_cache(tmp_path, monkeypatch):
+    from app.views import media_api
+
+    (tmp_path / "cached-id.jpg").write_bytes(b"image")
+    monkeypatch.setenv("THUMBNAIL_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        media_api,
+        "_get_youtube_thumbnail_url",
+        lambda _video_id: "https://example.com/youtube.jpg",
+    )
+
+    assert media_api._get_media_thumbnail_url("cached-id") == (
+        "https://example.com/youtube.jpg"
+    )
+
+
+def test_serve_local_thumbnail(client, tmp_path, monkeypatch):
+    image_path = tmp_path / "served.png"
+    image_path.write_bytes(b"image-data")
+    monkeypatch.setenv("THUMBNAIL_DIR", str(tmp_path))
+
+    response = client.get("/api/media/thumbnails/served.png")
+
+    assert response.status_code == 200
+    assert response.data == b"image-data"
+
+
+def test_serve_local_thumbnail_rejects_path_traversal(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("THUMBNAIL_DIR", str(tmp_path))
+
+    response = client.get("/api/media/thumbnails/../secret.jpg")
+
+    assert response.status_code == 404

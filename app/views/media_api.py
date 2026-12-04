@@ -1,5 +1,7 @@
 import locale
 import os
+from pathlib import Path
+from urllib.parse import quote
 
 from flask import jsonify, send_from_directory, request
 
@@ -78,6 +80,52 @@ def _get_youtube_thumbnail_url(video_id: str) -> str | None:
     return _get_youtube_thumbnail_urls([video_id]).get(video_id)
 
 
+def _get_local_thumbnail_filename(video_id: str) -> str | None:
+    """THUMBNAIL_DIRからIDと一致する画像ファイル名を取得する。"""
+    thumbnail_dir = os.getenv("THUMBNAIL_DIR")
+    if not thumbnail_dir or not video_id or os.path.basename(video_id) != video_id:
+        return None
+
+    directory = Path(thumbnail_dir)
+    if not directory.is_dir():
+        return None
+
+    extension_priority = {".jpg": 0, ".jpeg": 1, ".png": 2, ".webp": 3, ".gif": 4}
+    matches = []
+    try:
+        for path in directory.iterdir():
+            if path.is_file() and path.stem == video_id and path.suffix.lower() in extension_priority:
+                matches.append(path.name)
+    except OSError:
+        return None
+
+    if not matches:
+        return None
+
+    matches.sort(key=lambda name: (extension_priority[Path(name).suffix.lower()], name.lower()))
+    return matches[0]
+
+
+def _get_media_thumbnail_url(video_id: str) -> str | None:
+    """YouTubeキャッシュを優先し、なければローカル画像を返す。"""
+    cached_url = _get_youtube_thumbnail_url(video_id)
+    if cached_url:
+        return cached_url
+    filename = _get_local_thumbnail_filename(video_id)
+    return f"/api/media/thumbnails/{quote(filename)}" if filename else None
+
+
+def _get_media_thumbnail_urls(video_ids) -> dict[str, str | None]:
+    """一覧用にYouTubeキャッシュ優先でサムネイルURLを取得する。"""
+    video_ids = list(video_ids)
+    thumbnails = _get_youtube_thumbnail_urls(video_ids)
+    for video_id in video_ids:
+        if not thumbnails.get(video_id):
+            filename = _get_local_thumbnail_filename(video_id)
+            thumbnails[video_id] = f"/api/media/thumbnails/{quote(filename)}" if filename else None
+    return thumbnails
+
+
 def _format_media_item(item, media_type: str) -> dict:
     """メディアモデルをAPIレスポンス形式に変換する。"""
     directory = os.path.dirname(item.path)
@@ -120,6 +168,21 @@ def _format_media_item(item, media_type: str) -> dict:
 def register_media_routes(api_bp):
     """動画・音声関連のAPIルートを登録する。"""
 
+    @api_bp.route("/api/media/thumbnails/<path:filename>", methods=["GET"])
+    def get_local_media_thumbnail(filename):
+        thumbnail_dir = os.getenv("THUMBNAIL_DIR")
+        allowed_extensions = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+        if not thumbnail_dir or os.path.basename(filename) != filename:
+            return error("Thumbnail not found", 404)
+
+        root = Path(thumbnail_dir).resolve()
+        target = (root / filename).resolve()
+        if target.parent != root or target.suffix.lower() not in allowed_extensions or not target.is_file():
+            return error("Thumbnail not found", 404)
+
+        return send_from_directory(str(root), filename)
+
+
     @api_bp.route("/api/videos", methods=["GET"])
     def get_videos():
         locale.setlocale(
@@ -144,7 +207,7 @@ def register_media_routes(api_bp):
         )
 
         data = [_format_media_item(v, "video") for v in videos]
-        thumbnail_urls = _get_youtube_thumbnail_urls(item["id"] for item in data)
+        thumbnail_urls = _get_media_thumbnail_urls(item["id"] for item in data)
         for item in data:
             item["thumbnail_url"] = thumbnail_urls.get(item["id"])
 
@@ -166,7 +229,7 @@ def register_media_routes(api_bp):
             db.session.rollback()
 
         data = _format_media_item(video, "video")
-        data["thumbnail_url"] = _get_youtube_thumbnail_url(video_id)
+        data["thumbnail_url"] = _get_media_thumbnail_url(video_id)
 
         return success(data=data)
 
@@ -236,7 +299,7 @@ def register_media_routes(api_bp):
             db.session.rollback()
 
         data = _format_media_item(music, "audio")
-        data["thumbnail_url"] = _get_youtube_thumbnail_url(music_id)
+        data["thumbnail_url"] = _get_media_thumbnail_url(music_id)
 
         return success(data=data)
 

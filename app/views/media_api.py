@@ -34,6 +34,50 @@ def _register_exercise_watch_comment(video_id: str, media_type: str) -> bool:
     return register_watch_comment(video_id, media_type=media_type)
 
 
+def _thumbnail_url_from_cache_record(cached_video: dict | None) -> str | None:
+    if not cached_video:
+        return None
+
+    for key in ("thumbnail_high", "thumbnail_medium", "thumbnail_default"):
+        url = cached_video.get(key)
+        if isinstance(url, str) and url.strip():
+            return url.strip()
+
+    return None
+
+
+def _get_youtube_thumbnail_urls(video_ids) -> dict[str, str | None]:
+    """YouTubeキャッシュから複数メディアのサムネイルURLを取得する。"""
+    video_ids = list(video_ids)
+    if not video_ids:
+        return {}
+
+    try:
+        from myutils.youtube_api.youtube_db import YouTubeDB
+
+        cache_db = YouTubeDB()
+        thumbnails = {}
+        for video_id in video_ids:
+            try:
+                cached_video = cache_db.get_video_details_by_id(video_id)
+                thumbnails[video_id] = _thumbnail_url_from_cache_record(cached_video)
+            except Exception:
+                # 1件のキャッシュ取得失敗で一覧全体を失敗させない。
+                import traceback
+                traceback.print_exc()
+                thumbnails[video_id] = None
+        return thumbnails
+    except Exception:
+        # サムネイル取得失敗でローカルメディア一覧の表示を妨げない。
+        import traceback
+        traceback.print_exc()
+        return {video_id: None for video_id in video_ids}
+
+
+def _get_youtube_thumbnail_url(video_id: str) -> str | None:
+    return _get_youtube_thumbnail_urls([video_id]).get(video_id)
+
+
 def _format_media_item(item, media_type: str) -> dict:
     """メディアモデルをAPIレスポンス形式に変換する。"""
     directory = os.path.dirname(item.path)
@@ -99,12 +143,12 @@ def register_media_routes(api_bp):
             )
         )
 
-        return success(
-            data=[
-                _format_media_item(v, "video")
-                for v in videos
-            ]
-        )
+        data = [_format_media_item(v, "video") for v in videos]
+        thumbnail_urls = _get_youtube_thumbnail_urls(item["id"] for item in data)
+        for item in data:
+            item["thumbnail_url"] = thumbnail_urls.get(item["id"])
+
+        return success(data=data)
 
     @api_bp.route("/api/videos/<video_id>/info", methods=["GET"])
     def get_video(video_id):
@@ -121,9 +165,10 @@ def register_media_routes(api_bp):
             traceback.print_exc()
             db.session.rollback()
 
-        return success(
-            data=_format_media_item(video, "video")
-        )
+        data = _format_media_item(video, "video")
+        data["thumbnail_url"] = _get_youtube_thumbnail_url(video_id)
+
+        return success(data=data)
 
     @api_bp.route(
         "/api/videos/<video_id>/stream",
@@ -165,12 +210,12 @@ def register_media_routes(api_bp):
             )
         )
 
-        return success(
-            data=[
-                _format_media_item(m, "audio")
-                for m in musics
-            ]
-        )
+        data = [_format_media_item(m, "audio") for m in musics]
+        thumbnail_urls = _get_youtube_thumbnail_urls(item["id"] for item in data)
+        for item in data:
+            item["thumbnail_url"] = thumbnail_urls.get(item["id"])
+
+        return success(data=data)
     
     @api_bp.route(
         "/api/musics/<music_id>/info",
@@ -190,9 +235,10 @@ def register_media_routes(api_bp):
             traceback.print_exc()
             db.session.rollback()
 
-        return success(
-            data=_format_media_item(music, "audio")
-        )
+        data = _format_media_item(music, "audio")
+        data["thumbnail_url"] = _get_youtube_thumbnail_url(music_id)
+
+        return success(data=data)
 
     @api_bp.route(
         "/api/musics/<music_id>/stream",

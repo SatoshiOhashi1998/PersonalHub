@@ -48,6 +48,10 @@ def _thumbnail_url_from_cache_record(cached_video: dict | None) -> str | None:
 
 def _get_youtube_thumbnail_urls(video_ids) -> dict[str, str | None]:
     """YouTubeキャッシュから複数メディアのサムネイルURLを取得する。"""
+    video_ids = list(video_ids)
+    if not video_ids:
+        return {}
+
     try:
         from myutils.youtube_api.youtube_db import YouTubeDB
 

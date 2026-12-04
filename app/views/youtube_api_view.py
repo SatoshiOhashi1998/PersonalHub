@@ -47,7 +47,7 @@ def register_watch_comment(video_id, media_type="youtube"):
     comment = Comment(
         video_id=video_id,
         author="ゲスト",
-        media_type="youtube",
+        media_type=media_type,
         content=initial_content,
         created_at=now,
     )

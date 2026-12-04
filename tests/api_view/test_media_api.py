@@ -169,3 +169,89 @@ def test_reset_media(client):
     payload = response.get_json()
     assert "message" in payload
     assert "error" not in payload
+
+@pytest.mark.parametrize(
+    ("endpoint", "model", "media_id", "media_name"),
+    [
+        ("/api/videos", VideoDataModel, "video-thumbnail", "video-thumbnail.mp4"),
+        ("/api/musics", MusicDataModel, "audio-thumbnail", "audio-thumbnail.mp3"),
+    ],
+)
+def test_media_info_includes_thumbnail_url(
+    client, monkeypatch, endpoint, model, media_id, media_name
+):
+    item = _create_media(
+        model,
+        new_name=media_name,
+        path=media_name,
+        original_name="Thumbnail media",
+    )
+    requested_ids = []
+
+    def fake_get_thumbnail(video_id):
+        requested_ids.append(video_id)
+        return "https://example.com/thumbnail.jpg"
+
+    from app.views import media_api
+    monkeypatch.setattr(media_api, "_get_youtube_thumbnail_url", fake_get_thumbnail)
+
+    response = client.get(f"{endpoint}/{item.id}/info")
+
+    assert response.status_code == 200
+    assert response.get_json()["data"]["thumbnail_url"] == (
+        "https://example.com/thumbnail.jpg"
+    )
+    assert requested_ids == [item.id]
+
+
+def test_get_youtube_thumbnail_url_prefers_high_quality(monkeypatch):
+    from myutils.youtube_api import youtube_db
+    from app.views.media_api import _get_youtube_thumbnail_url
+
+    class FakeYouTubeDB:
+        def get_video_details_by_id(self, video_id):
+            assert video_id == "cached-video"
+            return {
+                "thumbnail_default": "https://example.com/default.jpg",
+                "thumbnail_medium": "https://example.com/medium.jpg",
+                "thumbnail_high": "https://example.com/high.jpg",
+            }
+
+    monkeypatch.setattr(youtube_db, "YouTubeDB", FakeYouTubeDB)
+
+    assert _get_youtube_thumbnail_url("cached-video") == (
+        "https://example.com/high.jpg"
+    )
+
+
+def test_get_youtube_thumbnail_url_falls_back_to_medium(monkeypatch):
+    from myutils.youtube_api import youtube_db
+    from app.views.media_api import _get_youtube_thumbnail_url
+
+    class FakeYouTubeDB:
+        def get_video_details_by_id(self, video_id):
+            return {
+                "thumbnail_default": "https://example.com/default.jpg",
+                "thumbnail_medium": "https://example.com/medium.jpg",
+                "thumbnail_high": None,
+            }
+
+    monkeypatch.setattr(youtube_db, "YouTubeDB", FakeYouTubeDB)
+
+    assert _get_youtube_thumbnail_url("cached-video") == (
+        "https://example.com/medium.jpg"
+    )
+
+
+def test_get_youtube_thumbnail_url_returns_none_when_cache_misses(monkeypatch):
+    from myutils.youtube_api import youtube_db
+    from app.views.media_api import _get_youtube_thumbnail_url
+
+    class FakeYouTubeDB:
+        def get_video_details_by_id(self, video_id):
+            return None
+
+    monkeypatch.setattr(youtube_db, "YouTubeDB", FakeYouTubeDB)
+
+    assert _get_youtube_thumbnail_url("missing-video") is None
+

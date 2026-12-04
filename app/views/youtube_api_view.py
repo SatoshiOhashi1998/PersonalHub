@@ -22,7 +22,7 @@ from app.notes.export_comments import (
 JST = ZoneInfo("Asia/Tokyo")
 
 
-def register_watch_comment(video_id):
+def register_watch_comment(video_id, media_type="youtube"):
     """動画の視聴日コメントを登録する。
 
     同じ動画・同じ日付の初期コメントが存在する場合は登録しない。
@@ -36,7 +36,7 @@ def register_watch_comment(video_id):
     # 同じ動画・同じ日付の初期コメントが存在するか確認
     existing_comment = Comment.query.filter_by(
         video_id=video_id,
-        media_type="youtube",
+        media_type=media_type,
         content=initial_content,
     ).first()
 

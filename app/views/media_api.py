@@ -17,6 +17,23 @@ from app.media.video_manager import (
 from app.utils.api_response import success, error
 
 
+def _register_exercise_watch_comment(video_id: str, media_type: str) -> bool:
+    """運動タグ付きYouTube動画に対応するローカルメディアへ視聴日コメントを登録する。"""
+    from myutils.youtube_api.youtube_db import YouTubeDB
+    from app.views.youtube_api_view import register_watch_comment
+
+    cache_db = YouTubeDB()
+    cached_video = cache_db.get_video_details_by_id(video_id)
+    if not cached_video:
+        return False
+
+    channel_id = cached_video.get("channel_id")
+    if not channel_id or "運動" not in cache_db.get_channel_tags(channel_id):
+        return False
+
+    return register_watch_comment(video_id, media_type=media_type)
+
+
 def _format_media_item(item, media_type: str) -> dict:
     """メディアモデルをAPIレスポンス形式に変換する。"""
     directory = os.path.dirname(item.path)
@@ -96,6 +113,14 @@ def register_media_routes(api_bp):
         if not video:
             return error("Video not found", 404)
 
+        try:
+            _register_exercise_watch_comment(video_id, "video")
+        except Exception:
+            # 視聴日コメントの登録失敗でローカル動画の再生を妨げない。
+            import traceback
+            traceback.print_exc()
+            db.session.rollback()
+
         return success(
             data=_format_media_item(video, "video")
         )
@@ -156,6 +181,14 @@ def register_media_routes(api_bp):
 
         if not music:
             return error("Music not found", 404)
+
+        try:
+            _register_exercise_watch_comment(music_id, "audio")
+        except Exception:
+            # 視聴日コメントの登録失敗で音声の再生を妨げない。
+            import traceback
+            traceback.print_exc()
+            db.session.rollback()
 
         return success(
             data=_format_media_item(music, "audio")

@@ -10,6 +10,13 @@ from flask import (
 web = Blueprint("web", __name__)
 
 
+@web.route("/")
+@web.route("/index")
+def index():
+    """PersonalHubのアプリケーションダッシュボードを表示する。"""
+    return render_template("index.html")
+
+
 @web.route("/mahjong", methods=["GET", "POST"])
 def mahjong():
     env_paths = [

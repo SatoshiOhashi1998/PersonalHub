@@ -8,7 +8,7 @@ from datetime import date, datetime
 from myutils.markdown.note_processor import Vault
 from myutils.markdown.utils import MarkdownUtils
 
-from app.models import Habit, HabitRecord
+from app.models import Habit, HabitRecord, JST
 
 
 MY_PROGRESS_HEADING = "MyProgress"
@@ -56,7 +56,7 @@ def _render_habit_records(records):
 def update_habit_weekly_note(target_date=None):
     """指定日を含む週のWeekly Noteを更新する。"""
     if target_date is None:
-        target_date = date.today()
+        target_date = datetime.now(JST).date()
 
     weekly_dir = os.getenv("WEEKLY_NOTE_DIR")
     if not weekly_dir:

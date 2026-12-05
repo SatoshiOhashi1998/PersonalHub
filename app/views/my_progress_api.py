@@ -76,7 +76,6 @@ def _load_watch_comments(video_ids):
         comments.extend(
             Comment.query.filter(
                 Comment.video_id.in_(chunk),
-                Comment.media_type == "youtube",
             ).order_by(Comment.created_at.asc(), Comment.id.asc()).all()
         )
     return comments

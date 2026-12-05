@@ -88,7 +88,7 @@ def update_habit_weekly_note(target_date=None):
 
     # H1だけを対象とする。H2以下に同名の見出しがあっても対象にしない。
     has_h1 = any(
-        re.fullmatch(r"#\\s+MyProgress\\s*", line)
+        re.fullmatch(r"#\s+MyProgress\s*", line)
         for line in note.content.splitlines()
     )
 

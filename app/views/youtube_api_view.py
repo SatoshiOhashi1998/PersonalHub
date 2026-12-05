@@ -399,3 +399,38 @@ def register_youtube_routes(api_bp):
             traceback.print_exc()
 
             return error(str(e), 500)
+
+
+    @api_bp.route("/api/youtube/cache/search", methods=["GET"])
+    def search_youtube_video_cache():
+        """複数タグとAND/ORキーワード式でYouTubeキャッシュを検索する。"""
+        from myutils.youtube_api.youtube_db import YouTubeDB
+        from app.youtube.cache_search import search_cached_videos
+
+        try:
+            page = max(request.args.get("page", default=1, type=int), 1)
+            per_page = min(max(request.args.get("per_page", default=45, type=int), 1), 100)
+            tags = request.args.getlist("tag")
+            if len(tags) == 1 and "," in tags[0]:
+                tags = [tag.strip() for tag in tags[0].split(",") if tag.strip()]
+            result = search_cached_videos(
+                YouTubeDB(),
+                query=request.args.get("q", ""),
+                search_field=request.args.get("search_field", "all"),
+                tags=tags,
+                tag_operator=request.args.get("tag_operator", "or").lower(),
+                page=page,
+                per_page=per_page,
+                sort_by=request.args.get("sort_by", "published_at"),
+                sort_order=request.args.get("sort_order", "desc").lower(),
+            )
+            result["summary"] = {
+                "videos": YouTubeDB().count_videos(),
+                "channels": YouTubeDB().count_channels(),
+            }
+            return success(result)
+        except ValueError as e:
+            return error(str(e), 400)
+        except Exception as e:
+            traceback.print_exc()
+            return error(str(e), 500)

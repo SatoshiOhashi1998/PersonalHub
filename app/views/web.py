@@ -54,6 +54,36 @@ def api_tool():
     return render_template("api_tool/index.html")
 
 
+@web.route("/react/MyProgress")
+@web.route("/react/MyProgress/")
+def my_progress():
+    return send_from_directory(
+        os.path.join(
+            current_app.static_folder,
+            "react",
+            "MyProgress",
+        ),
+        "index.html",
+    )
+
+
+@web.route("/react/MyProgress/<path:path>")
+def my_progress_static(path):
+    my_progress_dir = os.path.join(
+        current_app.static_folder,
+        "react",
+        "MyProgress",
+    )
+
+    file_path = os.path.join(my_progress_dir, path)
+
+    if os.path.isfile(file_path):
+        return send_from_directory(my_progress_dir, path)
+
+    # React Routerの画面URLを直接開いた場合はSPAのindex.htmlへ戻す
+    return send_from_directory(my_progress_dir, "index.html")
+
+
 @web.route("/react/MediaPlayer/")
 def media_player():
     return send_from_directory(

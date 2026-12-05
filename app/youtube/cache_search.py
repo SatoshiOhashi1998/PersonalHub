@@ -10,7 +10,7 @@ def parse_keyword_groups(query):
     groups = [[]]
     for double_quoted, single_quoted, plain in tokens:
         token = double_quoted or single_quoted or plain
-        if token.upper() == "OR":
+        if not double_quoted and not single_quoted and token.upper() == "OR":
             if not groups[-1]:
                 raise ValueError("ORの前後には検索キーワードが必要です。")
             groups.append([])

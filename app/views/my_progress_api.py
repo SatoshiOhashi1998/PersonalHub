@@ -12,7 +12,7 @@ from app.utils.api_response import success, error
 
 
 _WATCH_DATE_PATTERN = re.compile(
-    r"視聴日:\\s*(\\d{4}-\\d{2}-\\d{2})(?:\\s+(\\d+)\\s*回)?"
+    r"視聴日:\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d+)\s*回)?"
 )
 _DATE_FORMAT = "%Y-%m-%d"
 

@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import datetime
 from urllib.parse import quote
 
 from flask import request
@@ -201,9 +201,6 @@ def register_my_progress_routes(api_bp):
             )
             overall = _aggregate(videos, comments, start, end)
 
-            channel_by_id = {
-                channel["channel_id"]: channel for channel in channels
-            }
             tag_channels = defaultdict(set)
             for channel in channels:
                 for tag in channel.get("tags") or []:

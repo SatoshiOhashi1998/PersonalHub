@@ -274,7 +274,7 @@ def register_media_routes(api_bp):
         )
 
         data = [_format_media_item(m, "audio") for m in musics]
-        thumbnail_urls = _get_youtube_thumbnail_urls(item["id"] for item in data)
+        thumbnail_urls = _get_media_thumbnail_urls(item["id"] for item in data)
         for item in data:
             item["thumbnail_url"] = thumbnail_urls.get(item["id"])
 

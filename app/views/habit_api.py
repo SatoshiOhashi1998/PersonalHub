@@ -55,6 +55,38 @@ def register_habit_routes(api_bp):
         if len(name) > 100:
             return error("習慣名は100文字以内で入力してください。", 400)
 
+        # 同名の習慣が論理削除済みなら、新規作成せず既存レコードを再有効化する。
+        # これにより過去のHabitRecordとの紐付けを維持できる。
+        existing_habit = Habit.query.filter_by(name=name).first()
+        if existing_habit is not None:
+            if existing_habit.is_active:
+                return error("同じ習慣名は既に登録されています。", 409)
+
+            record_dates = [
+                row[0] for row in
+                db.session.query(HabitRecord.record_date)
+                .filter(HabitRecord.habit_id == existing_habit.id)
+                .distinct()
+                .all()
+            ]
+            existing_habit.is_active = True
+            existing_habit.deleted_at = None
+            existing_habit.updated_at = datetime.now(JST)
+            db.session.commit()
+
+            try:
+                _sync_notes(record_dates)
+            except Exception as exc:
+                return error(
+                    f"習慣は再登録されましたが、Weekly Noteの更新に失敗しました: {exc}",
+                    500,
+                )
+
+            return success(
+                {"habit": existing_habit.to_dict()},
+                "削除済みの習慣を再登録しました。過去の記録も引き継いでいます。",
+            )
+
         habit = Habit(name=name)
         db.session.add(habit)
         try:

@@ -8,6 +8,7 @@ from app.notes.note_manager import (
     add_thino_summary_to_weekly_note,
     add_comment_summary_to_weekly_note,
 )
+from app.notes.my_progress_manager import update_my_progress_weekly_note
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,14 @@ def update_weekly_note_job(app):
         add_comment_summary_to_weekly_note()
         logger.info(
             "add_comment_summary_to_weekly_note() が完了しました。"
+        )
+
+        logger.info(
+            "update_my_progress_weekly_note() を開始します。"
+        )
+        update_my_progress_weekly_note()
+        logger.info(
+            "update_my_progress_weekly_note() が完了しました。"
         )
 
     try:

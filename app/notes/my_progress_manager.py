@@ -3,7 +3,7 @@
 import os
 import re
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from myutils.markdown.note_processor import Vault
 from myutils.markdown.utils import MarkdownUtils
@@ -12,7 +12,7 @@ from app.models import Habit, HabitRecord, Comment, JST
 
 
 _WATCH_DATE_PATTERN = re.compile(
-    r"視聴日:\\s*(\\d{4}-\\d{2}-\\d{2})(?:\\s+(\\d+)\\s*回)?"
+    r"視聴日:\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d+)\s*回)?"
 )
 
 
@@ -137,8 +137,8 @@ def _render_habits(start_date, end_date):
             lines.append(
                 f"- {record_date:%Y-%m-%d}: {grouped[habit_id][record_date]}分"
             )
-        sections.append("\\n".join(lines))
-    return "\\n\\n".join(sections)
+        sections.append("\n".join(lines))
+    return "\n\n".join(sections)
 
 
 def update_my_progress_weekly_note(target_date=None):
@@ -181,22 +181,22 @@ def update_my_progress_weekly_note(target_date=None):
         habit_content = "習慣記録はありません。"
 
     content = (
-        "## YouTube視聴履歴\\n\\n"
-        + "\\n".join(youtube_lines)
-        + "\\n\\n## 習慣記録\\n\\n"
+        "## YouTube視聴履歴\n\n"
+        + "\n".join(youtube_lines)
+        + "\n\n## 習慣記録\n\n"
         + habit_content
     )
 
     has_h1 = any(
-        re.fullmatch(r"#\\s+MyProgress\\s*", line)
+        re.fullmatch(r"#\s+MyProgress\s*", line)
         for line in note.content.splitlines()
     )
     if has_h1:
         note.replace_heading_content("MyProgress", content)
     else:
         current = note.content.rstrip()
-        addition = f"# MyProgress\\n\\n{content}"
-        note.content = f"{current}\\n\\n{addition}".lstrip()
+        addition = f"# MyProgress\n\n{content}"
+        note.content = f"{current}\n\n{addition}".lstrip()
         note.save()
 
     return {

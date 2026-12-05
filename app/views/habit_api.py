@@ -193,8 +193,8 @@ def register_habit_routes(api_bp):
         except (TypeError, ValueError) as exc:
             return error(str(exc), 400)
 
-        habit = Habit.query.filter_by(id=habit_id, is_active=True).first()
-        if habit is None:
+        habit = Habit.query.filter_by(id=habit_id).first()
+        if habit is None or (not habit.is_active and habit_id != record.habit_id):
             return error("有効な習慣を選択してください。", 400)
 
         record.habit_id = habit.id

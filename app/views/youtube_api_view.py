@@ -399,3 +399,61 @@ def register_youtube_routes(api_bp):
             traceback.print_exc()
 
             return error(str(e), 500)
+
+
+    @api_bp.route("/api/youtube/cache/search", methods=["GET"])
+    def search_youtube_video_cache():
+        """複数タグとAND/ORキーワード式でYouTube動画キャッシュを検索する。"""
+        from myutils.youtube_api.youtube_db import YouTubeDB
+        from app.youtube.cache_search import parse_keyword_groups, search_cached_videos
+
+        try:
+            page = max(request.args.get("page", default=1, type=int), 1)
+            per_page = min(max(request.args.get("per_page", default=45, type=int), 1), 100)
+            keyword = request.args.get("q", "").strip()
+            tags = request.args.getlist("tag")
+            if len(tags) == 1 and "," in tags[0]:
+                tags = [part.strip() for part in tags[0].split(",")]
+            tags = [tag.strip() for tag in tags if tag and tag.strip()]
+            tag_operator = request.args.get("tag_operator", "or").lower()
+            search_field = request.args.get("search_field", "all")
+            channel_id = request.args.get("channel_id") or None
+            start_date = request.args.get("start_date") or None
+            end_date = request.args.get("end_date") or None
+            sort_by = request.args.get("sort_by", "published_at")
+            sort_order = request.args.get("sort_order", "desc")
+
+            if tag_operator not in {"and", "or"}:
+                return error("tag_operatorはandまたはorを指定してください。", 400)
+
+            try:
+                for date_value in (start_date, end_date):
+                    if date_value:
+                        datetime.strptime(date_value, "%Y-%m-%d")
+            except ValueError:
+                return error("Dates must use YYYY-MM-DD format", 400)
+
+            if start_date and end_date and start_date > end_date:
+                return error("start_date must be before or equal to end_date", 400)
+
+            keyword_groups = parse_keyword_groups(keyword)
+            result = search_cached_videos(
+                YouTubeDB(),
+                keyword_groups=keyword_groups,
+                search_field=search_field,
+                tags=tags,
+                tag_operator=tag_operator,
+                page=page,
+                per_page=per_page,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                channel_id=channel_id,
+                start_date=start_date,
+                end_date=end_date,
+            )
+            return success(result)
+        except ValueError as e:
+            return error(str(e), 400)
+        except Exception as e:
+            traceback.print_exc()
+            return error(str(e), 500)

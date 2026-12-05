@@ -73,7 +73,10 @@ def _collect_youtube_tag_times(start_date, end_date):
     for offset in range(0, len(video_ids), 500):
         chunk = video_ids[offset:offset + 500]
         comments.extend(
-            Comment.query.filter(Comment.video_id.in_(chunk))
+            Comment.query.filter(
+                Comment.video_id.in_(chunk),
+                Comment.media_type == "youtube",
+            )
             .order_by(Comment.created_at.asc(), Comment.id.asc())
             .all()
         )

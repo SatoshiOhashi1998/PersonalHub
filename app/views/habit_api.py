@@ -5,7 +5,7 @@ from datetime import date, datetime
 from flask import request
 from sqlalchemy.exc import IntegrityError
 
-from app.models import db, Habit, HabitRecord
+from app.models import db, Habit, HabitRecord, JST
 from app.notes.habit_manager import (
     update_habit_weekly_note,
     update_habit_weekly_notes,
@@ -82,7 +82,7 @@ def register_habit_routes(api_bp):
                 .all()
             ]
             habit.is_active = False
-            habit.deleted_at = datetime.now()
+            habit.deleted_at = datetime.now(JST)
             db.session.commit()
             try:
                 _sync_notes(record_dates)
@@ -211,7 +211,7 @@ def register_habit_routes(api_bp):
     def export_habit_weekly_note():
         payload = request.get_json(silent=True) or {}
         try:
-            target_date = _parse_date(payload.get("date")) if payload.get("date") else date.today()
+            target_date = _parse_date(payload.get("date")) if payload.get("date") else datetime.now(JST).date()
             result = update_habit_weekly_note(target_date)
             return success(result, "Weekly Noteを更新しました。")
         except ValueError as exc:

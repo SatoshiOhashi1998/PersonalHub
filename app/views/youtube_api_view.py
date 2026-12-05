@@ -413,8 +413,9 @@ def register_youtube_routes(api_bp):
             tags = request.args.getlist("tag")
             if len(tags) == 1 and "," in tags[0]:
                 tags = [tag.strip() for tag in tags[0].split(",") if tag.strip()]
+            cache_db = YouTubeDB()
             result = search_cached_videos(
-                YouTubeDB(),
+                cache_db,
                 query=request.args.get("q", ""),
                 search_field=request.args.get("search_field", "all"),
                 tags=tags,
@@ -425,8 +426,8 @@ def register_youtube_routes(api_bp):
                 sort_order=request.args.get("sort_order", "desc").lower(),
             )
             result["summary"] = {
-                "videos": YouTubeDB().count_videos(),
-                "channels": YouTubeDB().count_channels(),
+                "videos": cache_db.count_videos(),
+                "channels": cache_db.count_channels(),
             }
             return success(result)
         except ValueError as e:

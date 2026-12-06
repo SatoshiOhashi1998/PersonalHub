@@ -28,28 +28,30 @@ def _week_context(target_date):
 
 
 def _render_habit_records(records):
-    grouped = defaultdict(lambda: defaultdict(int))
+    grouped = defaultdict(list)
     names = {}
 
     for record in records:
         if record.habit is None:
             continue
         names[record.habit_id] = record.habit.name
-        grouped[record.habit_id][record.record_date] += record.duration_minutes
+        grouped[record.habit_id].append(record)
 
     sections = []
-    ordered_habits = sorted(
-        grouped,
-        key=lambda habit_id: names[habit_id].casefold(),
-    )
-
+    ordered_habits = sorted(grouped, key=lambda habit_id: names[habit_id].casefold())
     for habit_id in ordered_habits:
         lines = [f"#### {names[habit_id]}", ""]
-        for record_date in sorted(grouped[habit_id]):
-            minutes = grouped[habit_id][record_date]
-            lines.append(f"- {record_date:%Y-%m-%d}: {minutes}分")
+        for record in sorted(grouped[habit_id], key=lambda item: (item.record_date, item.id)):
+            if getattr(record, "record_type", "duration") == "count":
+                value_text = f"{record.count_value or 0}回"
+            else:
+                value_text = f"{record.duration_minutes}分"
+            line = f"- {record.record_date:%Y-%m-%d}: {value_text}"
+            memo = getattr(record, "memo", None)
+            if memo:
+                line += f"（{memo.replace(chr(10), ' ')}）"
+            lines.append(line)
         sections.append("\n".join(lines))
-
     return "\n\n".join(sections)
 
 

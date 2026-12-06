@@ -258,7 +258,11 @@ class HabitRecord(db.Model):
         index=True,
     )
     record_date = db.Column(db.Date, nullable=False, index=True)
-    duration_minutes = db.Column(db.Integer, nullable=False)
+    # 既存の時間記録との互換性を保つため duration_minutes は残す。
+    duration_minutes = db.Column(db.Integer, nullable=False, default=0)
+    record_type = db.Column(db.String(20), nullable=False, default="duration")
+    count_value = db.Column(db.Integer, nullable=True)
+    memo = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))
     updated_at = db.Column(
         db.DateTime,
@@ -276,6 +280,10 @@ class HabitRecord(db.Model):
             "habit_name": self.habit.name if self.habit else None,
             "date": self.record_date.isoformat(),
             "duration_minutes": self.duration_minutes,
+            "record_type": self.record_type or "duration",
+            "count_value": self.count_value,
+            "value": self.count_value if self.record_type == "count" else self.duration_minutes,
+            "memo": self.memo or "",
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

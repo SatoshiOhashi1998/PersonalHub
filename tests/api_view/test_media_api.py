@@ -439,18 +439,19 @@ def test_media_search_matches_title_channel_and_partial_tag_but_returns_local_it
         lambda ids: {item_id: None for item_id in ids},
     )
 
-    _create_media(
-        VideoDataModel,
+    db.session.add(VideoDataModel(
+        id="channel-video",
         new_name="channel-video.mp4",
         path="channel-video.mp4",
         original_name="Needle in the title",
-    )
-    _create_media(
-        MusicDataModel,
+    ))
+    db.session.add(MusicDataModel(
+        id="tag-audio",
         new_name="tag-audio.mp3",
         path="tag-audio.mp3",
         original_name="Audio from tagged channel",
-    )
+    ))
+    db.session.commit()
     _create_media(
         VideoDataModel,
         new_name="title-only.mp4",

@@ -28,28 +28,54 @@ def _week_context(target_date):
 
 
 def _render_habit_records(records):
-    grouped = defaultdict(lambda: defaultdict(int))
+    grouped = defaultdict(list)
     names = {}
 
     for record in records:
         if record.habit is None:
             continue
         names[record.habit_id] = record.habit.name
-        grouped[record.habit_id][record.record_date] += record.duration_minutes
+        grouped[record.habit_id].append(record)
 
     sections = []
-    ordered_habits = sorted(
-        grouped,
-        key=lambda habit_id: names[habit_id].casefold(),
-    )
-
+    ordered_habits = sorted(grouped, key=lambda habit_id: names[habit_id].casefold())
     for habit_id in ordered_habits:
-        lines = [f"#### {names[habit_id]}", ""]
-        for record_date in sorted(grouped[habit_id]):
-            minutes = grouped[habit_id][record_date]
-            lines.append(f"- {record_date:%Y-%m-%d}: {minutes}分")
-        sections.append("\n".join(lines))
+        habit_records = grouped[habit_id]
+        duration_total = sum(
+            record.duration_minutes or 0
+            for record in habit_records
+            if getattr(record, "record_type", "duration") != "count"
+        )
+        count_total = sum(
+            record.count_value or 0
+            for record in habit_records
+            if getattr(record, "record_type", "duration") == "count"
+        )
 
+        lines = [f"#### {names[habit_id]}"]
+        if any(getattr(record, "record_type", "duration") != "count" for record in habit_records):
+            lines.append(f"- 所要時間合計: {duration_total}分")
+        if any(getattr(record, "record_type", "duration") == "count" for record in habit_records):
+            lines.append(f"- 回数合計: {count_total}回")
+
+        # メモは集計しても失われないよう、記録日とともに個別に残す。
+        memo_records = [
+            record for record in habit_records
+            if getattr(record, "memo", None)
+        ]
+        if memo_records:
+            lines.append("- メモ:")
+            for record in sorted(memo_records, key=lambda item: (item.record_date, item.id)):
+                memo = record.memo.replace(chr(10), " ").strip()
+                record_type = getattr(record, "record_type", "duration")
+                value = (
+                    f"{record.count_value or 0}回"
+                    if record_type == "count"
+                    else f"{record.duration_minutes or 0}分"
+                )
+                lines.append(f"  - {record.record_date:%Y-%m-%d}（{value}）: {memo}")
+
+        sections.append("\n".join(lines))
     return "\n\n".join(sections)
 
 

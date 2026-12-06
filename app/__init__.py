@@ -4,6 +4,7 @@ Flaskアプリケーションモジュール
 
 import os
 from datetime import timedelta
+from sqlalchemy import inspect, text
 
 from flask import Flask
 from flask_cors import CORS
@@ -57,6 +58,19 @@ def create_app(test_config=None):
 
     with app.app_context():
         db.create_all()
+        # 既存DBにも習慣記録の拡張カラムを追加する（既存記録はduration扱い）。
+        inspector = inspect(db.engine)
+        if "habit_records" in inspector.get_table_names():
+            columns = {column["name"] for column in inspector.get_columns("habit_records")}
+            migrations = {
+                "record_type": "ALTER TABLE habit_records ADD COLUMN record_type VARCHAR(20) NOT NULL DEFAULT 'duration'",
+                "count_value": "ALTER TABLE habit_records ADD COLUMN count_value INTEGER",
+                "memo": "ALTER TABLE habit_records ADD COLUMN memo TEXT",
+            }
+            for column, statement in migrations.items():
+                if column not in columns:
+                    db.session.execute(text(statement))
+            db.session.commit()
 
     # テスト時はスケジューラーを起動しない
     if not app.config.get('TESTING'):

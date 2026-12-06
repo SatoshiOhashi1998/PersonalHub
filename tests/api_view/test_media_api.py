@@ -386,3 +386,119 @@ def test_serve_local_thumbnail_rejects_path_traversal(client, tmp_path, monkeypa
     response = client.get("/api/media/thumbnails/../secret.jpg")
 
     assert response.status_code == 404
+
+
+def test_media_search_matches_title_channel_and_partial_tag_but_returns_local_items(
+    client, monkeypatch
+):
+    from myutils.youtube_api import youtube_db
+    from app.views import media_api
+
+    channel_videos = [
+        {"video_id": "channel-video", "channel_id": "channel-1"},
+        {"video_id": "tag-audio", "channel_id": "channel-2"},
+        {"video_id": "cache-only-video", "channel_id": "channel-1"},
+    ]
+
+    class FakeYouTubeDB:
+        def list_all_channels(self):
+            return [
+                {
+                    "channel_id": "channel-1",
+                    "channel_title": "Needle Channel",
+                    "tags": ["general"],
+                },
+                {
+                    "channel_id": "channel-2",
+                    "channel_title": "Another Channel",
+                    "tags": ["NeedleTag"],
+                },
+                {
+                    "channel_id": "channel-3",
+                    "channel_title": "Unrelated",
+                    "tags": ["other"],
+                },
+            ]
+
+        def count_videos(self, **kwargs):
+            return len([
+                item for item in channel_videos
+                if item["channel_id"] in kwargs.get("channel_ids", [])
+            ])
+
+        def list_video_details(self, **kwargs):
+            return [
+                item for item in channel_videos
+                if item["channel_id"] in kwargs.get("channel_ids", [])
+            ]
+
+    monkeypatch.setattr(youtube_db, "YouTubeDB", FakeYouTubeDB)
+    monkeypatch.setattr(
+        media_api,
+        "_get_media_thumbnail_urls",
+        lambda ids: {item_id: None for item_id in ids},
+    )
+
+    db.session.add(VideoDataModel(
+        id="channel-video",
+        new_name="channel-video.mp4",
+        path="channel-video.mp4",
+        original_name="Needle in the title",
+    ))
+    db.session.add(MusicDataModel(
+        id="tag-audio",
+        new_name="tag-audio.mp3",
+        path="tag-audio.mp3",
+        original_name="Audio from tagged channel",
+    ))
+    db.session.commit()
+    _create_media(
+        VideoDataModel,
+        new_name="title-only.mp4",
+        path="title-only.mp4",
+        original_name="A separate Needle title",
+    )
+
+    # Cache-only video is deliberately not registered in the local media DB.
+    response = client.get("/api/media/search?q=Needle")
+
+    assert response.status_code == 200
+    results = response.get_json()["data"]
+    result_ids = {item["id"] for item in results}
+    assert result_ids == {"channel-video", "tag-audio", "title-only"}
+    assert len(results) == 3
+    assert {item["type"] for item in results} == {"video", "audio"}
+
+
+def test_media_search_can_filter_by_media_type(client, monkeypatch):
+    from myutils.youtube_api import youtube_db
+    from app.views import media_api
+
+    class FakeYouTubeDB:
+        def list_all_channels(self):
+            return []
+
+    monkeypatch.setattr(youtube_db, "YouTubeDB", FakeYouTubeDB)
+    monkeypatch.setattr(
+        media_api,
+        "_get_media_thumbnail_urls",
+        lambda ids: {item_id: None for item_id in ids},
+    )
+
+    _create_media(
+        VideoDataModel,
+        new_name="typed-video.mp4",
+        path="typed-video.mp4",
+        original_name="Searchable title",
+    )
+    _create_media(
+        MusicDataModel,
+        new_name="typed-audio.mp3",
+        path="typed-audio.mp3",
+        original_name="Searchable title",
+    )
+
+    response = client.get("/api/media/search?q=Searchable&type=audio")
+
+    assert response.status_code == 200
+    assert [item["type"] for item in response.get_json()["data"]] == ["audio"]

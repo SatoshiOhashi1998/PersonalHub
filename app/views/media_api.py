@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from flask import jsonify, send_from_directory, request
+from sqlalchemy import or_
 
 from app.models import MusicDataModel, VideoDataModel, db
 from app.media.media_paths import MEDIA_BASE_PATHS
@@ -167,6 +168,106 @@ def _format_media_item(item, media_type: str) -> dict:
 
 def register_media_routes(api_bp):
     """動画・音声関連のAPIルートを登録する。"""
+
+
+    @api_bp.route("/api/media/search", methods=["GET"])
+    def search_local_media():
+        """タイトル・YouTubeチャンネル名・タグからローカルメディアを検索する。"""
+        keyword = (request.args.get("q") or "").strip()
+        media_type = (request.args.get("type") or "default").strip().lower()
+        if not keyword:
+            return success(data=[])
+        if media_type not in ("default", "video", "audio"):
+            return error("type must be default, video, or audio", 400)
+
+        try:
+            from myutils.youtube_api.youtube_db import YouTubeDB
+
+            cache_db = YouTubeDB()
+            normalized_keyword = keyword.casefold()
+            matched_channel_ids = set()
+
+            # チャンネル名とタグはどちらも部分一致で検索する。
+            for channel in cache_db.list_all_channels():
+                channel_id = channel.get("channel_id")
+                if not channel_id:
+                    continue
+
+                channel_title = (
+                    channel.get("channel_title")
+                    or channel.get("channel_name")
+                    or ""
+                )
+                channel_name_matches = (
+                    normalized_keyword in str(channel_title).casefold()
+                )
+                tags = channel.get("tags") or []
+                tag_matches = any(
+                    isinstance(tag, str)
+                    and normalized_keyword in tag.casefold()
+                    for tag in tags
+                )
+                if channel_name_matches or tag_matches:
+                    matched_channel_ids.add(channel_id)
+
+            cached_video_ids = set()
+            if matched_channel_ids:
+                channel_ids = sorted(matched_channel_ids)
+                total = cache_db.count_videos(channel_ids=channel_ids)
+                if total:
+                    cached_videos = cache_db.list_video_details(
+                        limit=total,
+                        offset=0,
+                        channel_ids=channel_ids,
+                        sort_by="published_at",
+                        sort_order="desc",
+                    )
+                    cached_video_ids = {
+                        video.get("video_id")
+                        for video in cached_videos
+                        if video.get("video_id")
+                    }
+
+            # YouTube Cache上の動画IDは、ローカルDBにも存在するものだけを採用する。
+            models = []
+            if media_type in ("default", "video"):
+                models.append((VideoDataModel, "video"))
+            if media_type in ("default", "audio"):
+                models.append((MusicDataModel, "audio"))
+
+            data = []
+            for model, item_type in models:
+                conditions = [model.original_name.ilike(f"%{keyword}%")]
+                if cached_video_ids:
+                    conditions.append(model.id.in_(cached_video_ids))
+
+                local_items = (
+                    db.session.query(model)
+                    .filter(or_(*conditions))
+                    .all()
+                )
+                data.extend(
+                    _format_media_item(item, item_type)
+                    for item in local_items
+                )
+
+            data.sort(
+                key=lambda item: (
+                    os.path.normpath(item["dirpath"]).casefold(),
+                    (item["filetitle"] or "").casefold(),
+                )
+            )
+            thumbnail_urls = _get_media_thumbnail_urls(
+                item["id"] for item in data
+            )
+            for item in data:
+                item["thumbnail_url"] = thumbnail_urls.get(item["id"])
+
+            return success(data=data)
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            return error(str(exc), 500)
 
     @api_bp.route("/api/media/thumbnails/<path:filename>", methods=["GET"])
     def get_local_media_thumbnail(filename):

@@ -22,10 +22,22 @@ def _parse_date(value, field_name="date"):
         raise ValueError(f"{field_name}はYYYY-MM-DD形式で指定してください。") from exc
 
 
-def _parse_duration(value):
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValueError("duration_minutesは1以上の整数で指定してください。")
-    return value
+def _parse_record_fields(payload, existing=None):
+    record_type = payload.get("record_type", getattr(existing, "record_type", "duration") or "duration")
+    if record_type not in ("duration", "count"):
+        raise ValueError("record_typeはdurationまたはcountを指定してください。")
+    raw_value = payload.get("value")
+    if raw_value is None:
+        raw_value = payload.get("duration_minutes", getattr(existing, "duration_minutes", None)) if record_type == "duration" else payload.get("count_value", getattr(existing, "count_value", None))
+    if isinstance(raw_value, bool) or not isinstance(raw_value, int) or raw_value <= 0:
+        label = "duration_minutes" if record_type == "duration" else "count_value"
+        raise ValueError(f"{label}は1以上の整数で指定してください。")
+    memo = payload.get("memo", getattr(existing, "memo", "") or "")
+    if memo is None:
+        memo = ""
+    if not isinstance(memo, str) or len(memo) > 2000:
+        raise ValueError("メモは2000文字以内で入力してください。")
+    return record_type, (raw_value if record_type == "duration" else 0), (raw_value if record_type == "count" else None), memo.strip()
 
 
 def _sync_notes(record_dates):
@@ -180,7 +192,7 @@ def register_habit_routes(api_bp):
         try:
             habit_id = int(payload.get("habit_id"))
             record_date = _parse_date(payload.get("date"))
-            duration = _parse_duration(payload.get("duration_minutes"))
+            record_type, duration, count_value, memo = _parse_record_fields(payload)
         except (TypeError, ValueError) as exc:
             return error(str(exc), 400)
 
@@ -192,6 +204,9 @@ def register_habit_routes(api_bp):
             habit_id=habit.id,
             record_date=record_date,
             duration_minutes=duration,
+            record_type=record_type,
+            count_value=count_value,
+            memo=memo,
         )
         db.session.add(record)
         db.session.commit()
@@ -221,7 +236,7 @@ def register_habit_routes(api_bp):
         try:
             habit_id = int(payload.get("habit_id", record.habit_id))
             record_date = _parse_date(payload.get("date", record.record_date.isoformat()))
-            duration = _parse_duration(payload.get("duration_minutes", record.duration_minutes))
+            record_type, duration, count_value, memo = _parse_record_fields(payload, record)
         except (TypeError, ValueError) as exc:
             return error(str(exc), 400)
 
@@ -232,6 +247,9 @@ def register_habit_routes(api_bp):
         record.habit_id = habit.id
         record.record_date = record_date
         record.duration_minutes = duration
+        record.record_type = record_type
+        record.count_value = count_value
+        record.memo = memo
         db.session.commit()
         try:
             _sync_notes([old_date, record_date])

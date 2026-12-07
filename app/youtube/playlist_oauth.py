@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 import time
 from pathlib import Path
 from urllib.parse import urlencode
@@ -77,7 +78,7 @@ def _write_token(token):
 def build_authorization_url(next_url=None):
     client_id, _, redirect_uri = _client_config()
     safe_next = next_url if isinstance(next_url, str) and next_url.startswith("/react/MediaPlayer/") and not next_url.startswith("//") else "/react/MediaPlayer/"
-    state = _state_serializer().dumps({"created_at": int(time.time()), "next": safe_next})
+    state = _state_serializer().dumps({"created_at": int(time.time()), "nonce": secrets.token_urlsafe(32), "next": safe_next})
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,

@@ -51,7 +51,11 @@ def _state_serializer():
 
 def _token_path():
     configured = os.getenv("YOUTUBE_OAUTH_TOKEN_PATH", "").strip()
-    path = Path(configured).expanduser() if configured else Path(current_app.instance_path) / "youtube_oauth_token.json"
+    path = (
+        Path(configured).expanduser()
+        if configured
+        else Path(current_app.instance_path) / "youtube_oauth_token.json"
+    )
     if not path.is_absolute():
         path = Path(current_app.root_path).parent / path
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,8 +89,18 @@ def _write_token(token):
 
 def build_authorization_url(next_url=None):
     client_id, _, redirect_uri = _client_config()
-    safe_next = next_url if isinstance(next_url, str) and next_url.startswith("/react/MediaPlayer/") and not next_url.startswith("//") else "/react/MediaPlayer/"
-    state = _state_serializer().dumps({"created_at": int(time.time()), "nonce": secrets.token_urlsafe(32), "next": safe_next})
+    safe_next = (
+        next_url
+        if isinstance(next_url, str)
+        and next_url.startswith("/react/MediaPlayer/")
+        and not next_url.startswith("//")
+        else "/react/MediaPlayer/"
+    )
+    state = _state_serializer().dumps({
+        "created_at": int(time.time()),
+        "nonce": secrets.token_urlsafe(32),
+        "next": safe_next,
+    })
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -129,7 +143,13 @@ def complete_authorization(code, state):
         token["refresh_token"] = previous.get("refresh_token")
     _write_token(token)
     next_url = state_data.get("next", "/react/MediaPlayer/")
-    return next_url if isinstance(next_url, str) and next_url.startswith("/react/MediaPlayer/") and not next_url.startswith("//") else "/react/MediaPlayer/"
+    if (
+        isinstance(next_url, str)
+        and next_url.startswith("/react/MediaPlayer/")
+        and not next_url.startswith("//")
+    ):
+        return next_url
+    return "/react/MediaPlayer/"
 
 
 def get_access_token():
@@ -145,15 +165,14 @@ def get_access_token():
         raise YouTubeOAuthError("認証情報の更新ができません。YouTubeアカウントを再連携してください。")
 
     client_id, client_secret, _ = _client_config()
-    response = requests.post(
-        GOOGLE_TOKEN_URL,
+    response = _request(
+        "POST", GOOGLE_TOKEN_URL,
         data={
             "client_id": client_id,
             "client_secret": client_secret,
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
         },
-        timeout=20,
     )
     if not response.ok:
         raise YouTubeOAuthError("Google認証の更新に失敗しました。アカウントを再連携してください。")

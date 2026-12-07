@@ -74,9 +74,10 @@ def _write_token(token):
         pass
 
 
-def build_authorization_url():
+def build_authorization_url(next_url=None):
     client_id, _, redirect_uri = _client_config()
-    state = _state_serializer().dumps({"created_at": int(time.time())})
+    safe_next = next_url if isinstance(next_url, str) and next_url.startswith("/react/MediaPlayer/") and not next_url.startswith("//") else "/react/MediaPlayer/"
+    state = _state_serializer().dumps({"created_at": int(time.time()), "next": safe_next})
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -93,7 +94,7 @@ def build_authorization_url():
 def complete_authorization(code, state):
     client_id, client_secret, redirect_uri = _client_config()
     try:
-        _state_serializer().loads(state, max_age=600)
+        state_data = _state_serializer().loads(state, max_age=600)
     except (BadSignature, SignatureExpired) as exc:
         raise YouTubeOAuthError("OAuth stateが無効または期限切れです。最初から認証してください。") from exc
 
@@ -119,6 +120,8 @@ def complete_authorization(code, state):
     if not token.get("refresh_token"):
         token["refresh_token"] = previous.get("refresh_token")
     _write_token(token)
+    next_url = state_data.get("next", "/react/MediaPlayer/")
+    return next_url if isinstance(next_url, str) and next_url.startswith("/react/MediaPlayer/") and not next_url.startswith("//") else "/react/MediaPlayer/"
 
 
 def get_access_token():

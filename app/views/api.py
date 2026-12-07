@@ -11,6 +11,7 @@ from app.views.database_api import register_database_routes
 from app.views.vtuber_api import register_vtuber_routes
 from app.views.twitch_api import register_twitch_routes
 from app.views.youtube_monitor_api import register_youtube_monitor_routes
+from app.views.youtube_comment_api import register_youtube_comment_routes
 from app.views.my_progress_api import register_my_progress_routes
 from app.views.habit_api import register_habit_routes
 
@@ -28,5 +29,6 @@ register_database_routes(api_bp)
 register_vtuber_routes(api_bp)
 register_twitch_routes(api_bp)
 register_youtube_monitor_routes(api_bp)
+register_youtube_comment_routes(api_bp)
 register_my_progress_routes(api_bp)
 register_habit_routes(api_bp)

@@ -1,6 +1,7 @@
 import threading
 import traceback
 
+import requests
 from flask import request
 
 from app.utils.api_response import success, error
@@ -88,14 +89,28 @@ def register_youtube_comment_routes(api_bp):
 
             replies = cache.get_replies(row["thread_id"])
             if len(replies) < row["total_reply_count"]:
-                response = api.client.call(
-                    "comments",
-                    "list",
-                    part="snippet",
-                    parentId=comment_id,
-                    maxResults=100,
-                    textFormat="plainText",
+                from app.youtube.playlist_oauth import get_access_token
+
+                response = requests.get(
+                    "https://www.googleapis.com/youtube/v3/comments",
+                    params={
+                        "part": "snippet",
+                        "parentId": comment_id,
+                        "maxResults": 100,
+                        "textFormat": "plainText",
+                    },
+                    headers={"Authorization": f"Bearer {get_access_token()}"},
+                    timeout=20,
                 )
+                if not response.ok:
+                    if not replies:
+                        return error("全返信の取得にはYouTube OAuth連携が必要です。", 403)
+                    return success({
+                        "items": replies,
+                        "pagination": {"next_page_token": None, "has_next_page": False},
+                        "limited": True,
+                    })
+                response = response.json()
                 fetched = response.get("items", [])
                 now = __import__("datetime").datetime.now(
                     __import__("datetime").timezone.utc

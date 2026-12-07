@@ -22,6 +22,14 @@ class YouTubeOAuthError(RuntimeError):
     """Raised when OAuth credentials or YouTube API operations are unavailable."""
 
 
+def _request(method, url, **kwargs):
+    kwargs.setdefault("timeout", 20)
+    try:
+        return requests.request(method, url, **kwargs)
+    except requests.RequestException as exc:
+        raise YouTubeOAuthError("Google APIに接続できませんでした。") from exc
+
+
 def _client_config():
     client_id = os.getenv("YOUTUBE_OAUTH_CLIENT_ID", "").strip()
     client_secret = os.getenv("YOUTUBE_OAUTH_CLIENT_SECRET", "").strip()
@@ -99,8 +107,8 @@ def complete_authorization(code, state):
     except (BadSignature, SignatureExpired) as exc:
         raise YouTubeOAuthError("OAuth stateが無効または期限切れです。最初から認証してください。") from exc
 
-    response = requests.post(
-        GOOGLE_TOKEN_URL,
+    response = _request(
+        "POST", GOOGLE_TOKEN_URL,
         data={
             "code": code,
             "client_id": client_id,
@@ -108,7 +116,6 @@ def complete_authorization(code, state):
             "redirect_uri": redirect_uri,
             "grant_type": "authorization_code",
         },
-        timeout=20,
     )
     if not response.ok:
         raise YouTubeOAuthError("Googleからアクセストークンを取得できませんでした。")
@@ -172,11 +179,10 @@ def list_playlists():
         params = {"part": "snippet,contentDetails", "mine": "true", "maxResults": 50}
         if page_token:
             params["pageToken"] = page_token
-        response = requests.get(
-            f"{YOUTUBE_API_URL}/playlists",
+        response = _request(
+            "GET", f"{YOUTUBE_API_URL}/playlists",
             params=params,
             headers={"Authorization": f"Bearer {access_token}"},
-            timeout=20,
         )
         if not response.ok:
             raise YouTubeOAuthError("YouTubeのプレイリスト一覧を取得できませんでした。")
@@ -203,8 +209,8 @@ def add_video_to_playlist(playlist_id, video_id):
         raise ValueError("有効なYouTube動画IDを指定してください。")
 
     access_token = get_access_token()
-    response = requests.post(
-        f"{YOUTUBE_API_URL}/playlistItems",
+    response = _request(
+        "POST", f"{YOUTUBE_API_URL}/playlistItems",
         params={"part": "snippet"},
         headers={"Authorization": f"Bearer {access_token}"},
         json={

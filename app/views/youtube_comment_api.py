@@ -91,6 +91,17 @@ def register_youtube_comment_routes(api_bp):
             if len(replies) < row["total_reply_count"]:
                 from app.youtube.playlist_oauth import get_access_token
 
+                try:
+                    access_token = get_access_token()
+                except Exception:
+                    if not replies:
+                        return error("全返信の取得にはYouTube OAuth連携が必要です。", 403)
+                    return success({
+                        "items": replies,
+                        "pagination": {"next_page_token": None, "has_next_page": False},
+                        "limited": True,
+                    })
+
                 response = requests.get(
                     "https://www.googleapis.com/youtube/v3/comments",
                     params={
@@ -99,7 +110,7 @@ def register_youtube_comment_routes(api_bp):
                         "maxResults": 100,
                         "textFormat": "plainText",
                     },
-                    headers={"Authorization": f"Bearer {get_access_token()}"},
+                    headers={"Authorization": f"Bearer {access_token}"},
                     timeout=20,
                 )
                 if not response.ok:

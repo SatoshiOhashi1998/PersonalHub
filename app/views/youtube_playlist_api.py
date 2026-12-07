@@ -1,6 +1,6 @@
 """Flask routes for connecting a personal YouTube account and managing playlists."""
 
-from flask import Blueprint, jsonify, redirect, request
+from flask import Blueprint, redirect, request
 
 from app.utils.api_response import error, success
 from app.youtube.playlist_oauth import (
@@ -18,7 +18,7 @@ def register_youtube_playlist_routes(api_bp: Blueprint):
     @api_bp.route("/api/youtube/oauth/start", methods=["GET"])
     def start_youtube_oauth():
         try:
-            return redirect(build_authorization_url())
+            return redirect(build_authorization_url(request.args.get("next")))
         except YouTubeOAuthError as exc:
             return error(str(exc), 500)
 
@@ -32,8 +32,9 @@ def register_youtube_playlist_routes(api_bp: Blueprint):
         if not code or not state:
             return redirect(f"{frontend_url}?youtube_oauth=error")
         try:
-            complete_authorization(code, state)
-            return redirect(f"{frontend_url}?youtube_oauth=connected")
+            next_url = complete_authorization(code, state)
+            separator = "&" if "?" in next_url else "?"
+            return redirect(f"{next_url}{separator}youtube_oauth=connected")
         except YouTubeOAuthError:
             return redirect(f"{frontend_url}?youtube_oauth=error")
 

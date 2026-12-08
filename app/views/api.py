@@ -1,6 +1,7 @@
 from flask import Blueprint
 
 from app.views.media_api import register_media_routes
+from app.views.media_playlist_api import register_media_playlist_routes
 from app.views.comment_api import register_comment_routes
 from app.views.youtube_api_view import register_youtube_routes
 from app.views.youtube_playlist_api import register_youtube_playlist_routes
@@ -19,6 +20,7 @@ from app.views.habit_api import register_habit_routes
 api_bp = Blueprint("api", __name__)
 
 register_media_routes(api_bp)
+register_media_playlist_routes(api_bp)
 register_comment_routes(api_bp)
 register_youtube_routes(api_bp)
 register_youtube_playlist_routes(api_bp)

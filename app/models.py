@@ -287,3 +287,31 @@ class HabitRecord(db.Model):
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
+
+
+class MediaPlaylist(db.Model):
+    """永続化されたローカルメディアプレイリスト。"""
+    __tablename__ = "media_playlists"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))
+    updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST), onupdate=lambda: datetime.now(JST))
+    items = db.relationship("MediaPlaylistItem", backref="playlist", cascade="all, delete-orphan", order_by="MediaPlaylistItem.position", lazy="select")
+
+
+class MediaPlaylistItem(db.Model):
+    """プレイリスト内の動画・音声と表示順。"""
+    __tablename__ = "media_playlist_items"
+    __table_args__ = (
+        db.UniqueConstraint("playlist_id", "media_type", "media_id", name="uq_media_playlist_item"),
+        db.UniqueConstraint("playlist_id", "position", name="uq_media_playlist_position"),
+        db.CheckConstraint("media_type IN ('video', 'audio')", name="ck_media_playlist_type"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    playlist_id = db.Column(db.Integer, db.ForeignKey("media_playlists.id", ondelete="CASCADE"), nullable=False, index=True)
+    media_id = db.Column(db.String, nullable=False)
+    media_type = db.Column(db.String(20), nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))

@@ -23,6 +23,7 @@ def _serialize_item(entry):
     data = _format_media_item(media, entry.media_type)
     data["thumbnail_url"] = _get_media_thumbnail_url(data["id"])
     data["position"] = entry.position
+    data["playlist_item_id"] = entry.id
     return data
 
 

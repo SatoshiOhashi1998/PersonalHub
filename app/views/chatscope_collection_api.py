@@ -102,7 +102,9 @@ def register_chatscope_collection_routes(api_bp):
     def start_chatscope_collection():
         global _collection_job
 
-        payload = request.get_json(silent=True) or {}
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            payload = {}
         command = payload.get("command")
         if command not in ("current", "historical"):
             return error("command must be current or historical", 400)
@@ -136,10 +138,13 @@ def register_chatscope_collection_routes(api_bp):
             fd, log_path = tempfile.mkstemp(prefix="chatscope-collector-", suffix=".log")
             os.close(fd)
             try:
+                process_env = os.environ.copy()
+                process_env["PYTHONUNBUFFERED"] = "1"
                 with open(log_path, "w", encoding="utf-8") as log_file:
                     process = subprocess.Popen(
                         args,
                         cwd=str(collector_dir),
+                        env=process_env,
                         stdout=log_file,
                         stderr=subprocess.STDOUT,
                         shell=False,

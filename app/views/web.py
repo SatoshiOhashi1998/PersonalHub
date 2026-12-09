@@ -54,6 +54,24 @@ def api_tool():
     return render_template("api_tool/index.html")
 
 
+
+@web.route("/react/ChatScope")
+@web.route("/react/ChatScope/")
+def chat_scope():
+    return send_from_directory(
+        os.path.join(current_app.static_folder, "react", "ChatScope"),
+        "index.html",
+    )
+
+
+@web.route("/react/ChatScope/<path:path>")
+def chat_scope_static(path):
+    chatscope_dir = os.path.join(current_app.static_folder, "react", "ChatScope")
+    file_path = os.path.join(chatscope_dir, path)
+    if os.path.isfile(file_path):
+        return send_from_directory(chatscope_dir, path)
+    return send_from_directory(chatscope_dir, "index.html")
+
 @web.route("/react/MyProgress")
 @web.route("/react/MyProgress/")
 def my_progress():

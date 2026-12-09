@@ -28,8 +28,10 @@ def _parse_search_filters():
         raise ValueError("keyword_mode must be and or or")
 
     keywords = [part.strip() for part in keyword.split() if part.strip()]
-    channel = request.args.get("channel", "").strip()
-    exclude_channel = request.args.get("exclude_channel", "").strip()
+    channels = [value.strip() for value in request.args.getlist("channel") if value.strip()]
+    excluded_channels = [
+        value.strip() for value in request.args.getlist("exclude_channel") if value.strip()
+    ]
     title = request.args.get("title", "").strip()
     start_date = request.args.get("start_date")
     end_date = request.args.get("end_date")
@@ -63,8 +65,8 @@ def _parse_search_filters():
     return {
         "keywords": keywords,
         "keyword_mode": keyword_mode,
-        "channel": channel,
-        "exclude_channel": exclude_channel,
+        "channels": channels,
+        "excluded_channels": excluded_channels,
         "title": title,
         "start_date": start_date,
         "end_date": end_date,
@@ -85,12 +87,16 @@ def _where_clause(filters, video_id=None):
         conditions.append("(" + joiner.join(keyword_conditions) + ")")
         params.extend(f"%{word}%" for word in filters["keywords"])
 
-    if filters["channel"]:
-        conditions.append("LOWER(channel) LIKE LOWER(?)")
-        params.append(f"%{filters['channel']}%")
-    if filters["exclude_channel"]:
-        conditions.append("LOWER(channel) NOT LIKE LOWER(?)")
-        params.append(f"%{filters['exclude_channel']}%")
+    if filters["channels"]:
+        channel_conditions = ["LOWER(channel) LIKE LOWER(?)" for _ in filters["channels"]]
+        conditions.append("(" + " OR ".join(channel_conditions) + ")")
+        params.extend(f"%{value}%" for value in filters["channels"])
+    if filters["excluded_channels"]:
+        excluded_conditions = [
+            "LOWER(channel) NOT LIKE LOWER(?)" for _ in filters["excluded_channels"]
+        ]
+        conditions.extend(excluded_conditions)
+        params.extend(f"%{value}%" for value in filters["excluded_channels"])
     if filters["title"]:
         conditions.append("LOWER(title) LIKE LOWER(?)")
         params.append(f"%{filters['title']}%")

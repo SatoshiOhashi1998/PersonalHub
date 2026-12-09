@@ -34,6 +34,11 @@ def _parse_search_filters():
     start_date = request.args.get("start_date")
     end_date = request.args.get("end_date")
     period = request.args.get("period", "3months")
+    min_count = request.args.get("min_count", "1")
+    try:
+        min_count = max(int(min_count), 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("min_count must be a non-negative integer") from exc
 
     if period and not start_date and not end_date:
         today = date.today()
@@ -63,6 +68,7 @@ def _parse_search_filters():
         "title": title,
         "start_date": start_date,
         "end_date": end_date,
+        "min_count": min_count,
     }
 
 
@@ -119,9 +125,11 @@ def register_chatscope_routes(api_bp):
 
             with sqlite3.connect(_comments_db_path()) as conn:
                 conn.row_factory = sqlite3.Row
+                having = " HAVING COUNT(*) >= ?"
+                grouped_params = [*params, filters["min_count"]]
                 total = conn.execute(
-                    f"SELECT COUNT(*) FROM (SELECT video_id FROM comments{where} GROUP BY video_id)",
-                    params,
+                    f"SELECT COUNT(*) FROM (SELECT video_id FROM comments{where} GROUP BY video_id{having})",
+                    grouped_params,
                 ).fetchone()[0]
                 rows = conn.execute(
                     f"""
@@ -129,11 +137,11 @@ def register_chatscope_routes(api_bp):
                            COUNT(*) AS matched_count,
                            MAX(date) AS latest_date
                     FROM comments{where}
-                    GROUP BY video_id
+                    GROUP BY video_id{having}
                     ORDER BY {order_by}
                     LIMIT ? OFFSET ?
                     """,
-                    [*params, per_page, (page - 1) * per_page],
+                    [*grouped_params, per_page, (page - 1) * per_page],
                 ).fetchall()
 
             items = [{

@@ -40,6 +40,9 @@
         .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
         h2 { margin: 0; font-size: 17px; letter-spacing: .01em; }
         .count { color: #8492a8; font-size: 12px; }
+        .app-group { margin-top: 30px; }
+        .app-group:first-of-type { margin-top: 0; }
+        .app-group-title { margin: 0 0 14px; color: #a8b4c7; font-size: 13px; font-weight: 650; letter-spacing: .04em; }
         .apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
         .app-card {
             position: relative; display: flex; min-height: 190px; flex-direction: column;
@@ -98,39 +101,67 @@
         <section aria-labelledby="apps-title">
             <div class="section-heading">
                 <h2 id="apps-title">Applications</h2>
-                <span class="count">5 applications</span>
+                <span class="count">7 applications</span>
             </div>
-            <div class="apps">
-                <a class="app-card" href="{{ url_for('web.media_player') }}">
-                    <div class="card-top"><span class="app-icon" aria-hidden="true">▶</span><span class="arrow" aria-hidden="true">↗</span></div>
-                    <h3>MediaPlayer</h3>
-                    <p class="description">動画・音声コンテンツを再生するメディアプレイヤー</p>
-                    <span class="card-url">/react/MediaPlayer/</span>
-                </a>
-                <a class="app-card" href="{{ url_for('web.v_portal') }}">
-                    <div class="card-top"><span class="app-icon" aria-hidden="true">▣</span><span class="arrow" aria-hidden="true">↗</span></div>
-                    <h3>V-Portal</h3>
-                    <p class="description">動画や配信、チャンネル情報をまとめて管理</p>
-                    <span class="card-url">/react/v-portal/</span>
-                </a>
-                <a class="app-card" href="{{ url_for('web.data_manager') }}">
-                    <div class="card-top"><span class="app-icon" aria-hidden="true">▤</span><span class="arrow" aria-hidden="true">↗</span></div>
-                    <h3>DataManager</h3>
-                    <p class="description">PersonalHubで扱うデータを管理</p>
-                    <span class="card-url">/react/DataManager</span>
-                </a>
-                <a class="app-card" href="{{ url_for('web.api_tool') }}">
-                    <div class="card-top"><span class="app-icon" aria-hidden="true">⌘</span><span class="arrow" aria-hidden="true">↗</span></div>
-                    <h3>API Tool</h3>
-                    <p class="description">APIエンドポイントをブラウザから操作・確認</p>
-                    <span class="card-url">/api-tool</span>
-                </a>
-                <a class="app-card" href="{{ url_for('web.mahjong') }}">
-                    <div class="card-top"><span class="app-icon" aria-hidden="true">🀄</span><span class="arrow" aria-hidden="true">↗</span></div>
-                    <h3>Mahjong</h3>
-                    <p class="description">麻雀のデータ検索や期待値情報の確認</p>
-                    <span class="card-url">/mahjong</span>
-                </a>
+
+            <div class="app-group">
+                <h3 class="app-group-title">コンテンツ・配信</h3>
+                <div class="apps">
+                    <a class="app-card" href="{{ url_for('web.media_player') }}">
+                        <div class="card-top"><span class="app-icon" aria-hidden="true">▶</span><span class="arrow" aria-hidden="true">↗</span></div>
+                        <h3>MediaPlayer</h3>
+                        <p class="description">動画・音声コンテンツを再生。プレイリストやコメントにも対応</p>
+                        <span class="card-url">/react/MediaPlayer/</span>
+                    </a>
+                    <a class="app-card" href="{{ url_for('web.v_portal') }}">
+                        <div class="card-top"><span class="app-icon" aria-hidden="true">▣</span><span class="arrow" aria-hidden="true">↗</span></div>
+                        <h3>V-Portal</h3>
+                        <p class="description">動画や配信、チャンネル情報をまとめて管理</p>
+                        <span class="card-url">/react/v-portal/</span>
+                    </a>
+                    <a class="app-card" href="{{ url_for('web.chat_scope') }}">
+                        <div class="card-top"><span class="app-icon" aria-hidden="true">▤</span><span class="arrow" aria-hidden="true">↗</span></div>
+                        <h3>ChatScope</h3>
+                        <p class="description">YouTubeライブチャットの検索・分析とコメントデータの収集</p>
+                        <span class="card-url">/react/ChatScope/</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="app-group">
+                <h3 class="app-group-title">記録・データ管理</h3>
+                <div class="apps">
+                    <a class="app-card" href="{{ url_for('web.my_progress') }}">
+                        <div class="card-top"><span class="app-icon" aria-hidden="true">◷</span><span class="arrow" aria-hidden="true">↗</span></div>
+                        <h3>MyProgress</h3>
+                        <p class="description">YouTubeの視聴履歴や習慣を記録・振り返り</p>
+                        <span class="card-url">/react/MyProgress/</span>
+                    </a>
+                    <a class="app-card" href="{{ url_for('web.data_manager') }}">
+                        <div class="card-top"><span class="app-icon" aria-hidden="true">▥</span><span class="arrow" aria-hidden="true">↗</span></div>
+                        <h3>DataManager</h3>
+                        <p class="description">PersonalHubで扱うデータを管理</p>
+                        <span class="card-url">/react/DataManager/</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="app-group">
+                <h3 class="app-group-title">ユーティリティ</h3>
+                <div class="apps">
+                    <a class="app-card" href="{{ url_for('web.api_tool') }}">
+                        <div class="card-top"><span class="app-icon" aria-hidden="true">⌘</span><span class="arrow" aria-hidden="true">↗</span></div>
+                        <h3>API Tool</h3>
+                        <p class="description">APIエンドポイントをブラウザから操作・確認</p>
+                        <span class="card-url">/api-tool</span>
+                    </a>
+                    <a class="app-card" href="{{ url_for('web.mahjong') }}">
+                        <div class="card-top"><span class="app-icon" aria-hidden="true">🀄</span><span class="arrow" aria-hidden="true">↗</span></div>
+                        <h3>Mahjong</h3>
+                        <p class="description">麻雀のデータ検索や期待値情報の確認</p>
+                        <span class="card-url">/mahjong</span>
+                    </a>
+                </div>
             </div>
         </section>
 

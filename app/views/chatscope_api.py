@@ -107,6 +107,25 @@ def _where_clause(filters, video_id=None):
 def register_chatscope_routes(api_bp):
     """ChatScopeの検索・動画別コメントAPIを登録する。"""
 
+
+    @api_bp.route("/api/chatscope/channels", methods=["GET"])
+    def list_chatscope_channels():
+        """コメントDBに登録されているチャンネル名一覧を返す。"""
+        try:
+            with sqlite3.connect(_comments_db_path()) as conn:
+                rows = conn.execute(
+                    "SELECT DISTINCT channel FROM comments "
+                    "WHERE channel IS NOT NULL AND TRIM(channel) != '' "
+                    "ORDER BY channel COLLATE NOCASE"
+                ).fetchall()
+            return success({"items": [row[0] for row in rows]})
+        except Exception as exc:
+            traceback.print_exc()
+            return error(
+                str(exc),
+                503 if "COMMENTS_DB_PATH" in str(exc) or "database not found" in str(exc) else 500,
+            )
+
     @api_bp.route("/api/chatscope/search", methods=["GET"])
     def search_chatscope_videos():
         try:

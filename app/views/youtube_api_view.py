@@ -203,7 +203,17 @@ def register_youtube_routes(api_bp):
         from myutils.youtube_api.youtube_db import YouTubeDB
 
         try:
-            return success(YouTubeDB().list_all_channels())
+            channels = YouTubeDB().list_all_channels()
+            tag = request.args.get("tag")
+            if tag is not None:
+                tag = tag.strip()
+                if not tag:
+                    return error("タグを指定してください。", 400)
+                channels = [
+                    channel for channel in channels
+                    if tag in channel.get("tags", [])
+                ]
+            return success(channels)
         except Exception as e:
             traceback.print_exc()
             return error(str(e), 500)

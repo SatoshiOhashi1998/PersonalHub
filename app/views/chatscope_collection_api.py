@@ -18,6 +18,18 @@ _collection_job = None
 DEFAULT_HISTORICAL_START_DATE = "2018-01-01"
 
 
+def _youtube_db_path():
+    """PersonalHubとCollectorが共有するYouTube DBの絶対パスを返す。"""
+    configured = os.getenv("YOUTUBE_DB_PATH")
+    if not configured:
+        raise RuntimeError("YOUTUBE_DB_PATH must be configured.")
+
+    path = Path(configured).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"YouTube DB was not found: {path}")
+    return path
+
+
 def _collector_dir():
     """Collectorのルートディレクトリを解決する。"""
     configured = os.getenv("YOUTUBE_LIVE_CHAT_COLLECTOR_DIR")
@@ -59,6 +71,7 @@ def _job_snapshot():
                 "status": "idle",
                 "running": False,
                 "command": None,
+                "channel_id": None,
                 "started_at": None,
                 "finished_at": None,
                 "exit_code": None,
@@ -81,6 +94,7 @@ def _job_snapshot():
             "status": status,
             "running": exit_code is None,
             "command": _collection_job["command"],
+            "channel_id": _collection_job.get("channel_id"),
             "started_at": _collection_job["started_at"],
             "finished_at": finished_at,
             "exit_code": exit_code,
@@ -110,7 +124,13 @@ def register_chatscope_collection_routes(api_bp):
             return error("command must be current or historical", 400)
 
         args = [sys.executable, "main.py", command]
+        channel_id = None
         if command == "historical":
+            channel_id = payload.get("channel_id")
+            if not isinstance(channel_id, str) or not channel_id.strip():
+                return error("historicalではchannel_idが必要です。", 400)
+            channel_id = channel_id.strip()
+
             start_date = payload.get("start_date") or DEFAULT_HISTORICAL_START_DATE
             end_date = payload.get("end_date")
             if end_date is None:
@@ -124,12 +144,26 @@ def register_chatscope_collection_routes(api_bp):
             if start_date > end_date:
                 return error("開始日は終了日以前の日付を指定してください。", 400)
 
-            args.extend(["--start-date", start_date, "--end-date", end_date])
+            args.extend([
+                "--channel-id", channel_id,
+                "--start-date", start_date,
+                "--end-date", end_date,
+            ])
 
         try:
             collector_dir = _collector_dir()
+            youtube_db_path = _youtube_db_path()
+            from myutils.youtube_api.youtube_db import YouTubeDB
+
+            channels = YouTubeDB(db_path=str(youtube_db_path)).list_all_channels()
+            if command == "historical" and not any(
+                item.get("channel_id") == channel_id for item in channels
+            ):
+                return error("指定されたチャンネルはYouTube DBに登録されていません。", 400)
         except (RuntimeError, FileNotFoundError) as exc:
             return error(str(exc), 503)
+        except Exception as exc:
+            return error(f"YouTube DBを確認できませんでした: {exc}", 500)
 
         with _job_lock:
             if _collection_job is not None and _collection_job["process"].poll() is None:
@@ -140,6 +174,10 @@ def register_chatscope_collection_routes(api_bp):
             try:
                 process_env = os.environ.copy()
                 process_env["PYTHONUNBUFFERED"] = "1"
+                # Windowsの既定コードページに依存せず、Collectorの標準出力をUTF-8にする。
+                process_env["PYTHONIOENCODING"] = "utf-8"
+                process_env["PYTHONUTF8"] = "1"
+                process_env["YOUTUBE_DB_PATH"] = str(youtube_db_path)
                 with open(log_path, "w", encoding="utf-8") as log_file:
                     process = subprocess.Popen(
                         args,
@@ -159,6 +197,7 @@ def register_chatscope_collection_routes(api_bp):
             _collection_job = {
                 "process": process,
                 "command": command,
+                "channel_id": channel_id,
                 "started_at": datetime.now().astimezone().isoformat(),
                 "finished_at": None,
                 "log_path": log_path,

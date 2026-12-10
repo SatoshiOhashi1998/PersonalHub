@@ -87,6 +87,11 @@ def test_start_historical_collection_with_date_range(client, tmp_path, monkeypat
 
 def test_collection_rejects_invalid_command_and_dates(client, tmp_path, monkeypatch):
     _prepare_collector(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        YouTubeDB,
+        "list_all_channels",
+        lambda self: [{"channel_id": "UC1234567890123456789012"}],
+    )
 
     invalid_command = client.post(
         "/api/chatscope/collection/start",
@@ -98,6 +103,7 @@ def test_collection_rejects_invalid_command_and_dates(client, tmp_path, monkeypa
         "/api/chatscope/collection/start",
         json={
             "command": "historical",
+            "channel_id": "UC1234567890123456789012",
             "start_date": "2025-02-01",
             "end_date": "2025-01-01",
         },

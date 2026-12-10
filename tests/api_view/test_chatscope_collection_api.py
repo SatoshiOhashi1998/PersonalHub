@@ -44,6 +44,8 @@ def test_start_current_collection_and_reject_duplicate(client, tmp_path, monkeyp
     assert calls[0][1]["cwd"] == str(collector_dir)
     assert calls[0][1]["shell"] is False
     assert calls[0][1]["env"]["YOUTUBE_DB_PATH"] == str(tmp_path / "youtube.db")
+    assert calls[0][1]["env"]["PYTHONIOENCODING"] == "utf-8"
+    assert calls[0][1]["env"]["PYTHONUTF8"] == "1"
 
     duplicate = client.post(
         "/api/chatscope/collection/start",

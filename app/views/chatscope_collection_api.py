@@ -174,6 +174,9 @@ def register_chatscope_collection_routes(api_bp):
             try:
                 process_env = os.environ.copy()
                 process_env["PYTHONUNBUFFERED"] = "1"
+                # Windowsの既定コードページに依存せず、Collectorの標準出力をUTF-8にする。
+                process_env["PYTHONIOENCODING"] = "utf-8"
+                process_env["PYTHONUTF8"] = "1"
                 process_env["YOUTUBE_DB_PATH"] = str(youtube_db_path)
                 with open(log_path, "w", encoding="utf-8") as log_file:
                     process = subprocess.Popen(

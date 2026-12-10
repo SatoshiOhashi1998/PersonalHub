@@ -43,6 +43,7 @@ def test_start_current_collection_and_reject_duplicate(client, tmp_path, monkeyp
     assert calls[0][0][1:3] == ["main.py", "current"]
     assert calls[0][1]["cwd"] == str(collector_dir)
     assert calls[0][1]["shell"] is False
+    assert calls[0][1]["env"]["YOUTUBE_DB_PATH"] == str(tmp_path / "youtube.db")
 
     duplicate = client.post(
         "/api/chatscope/collection/start",
@@ -77,6 +78,7 @@ def test_start_historical_collection_with_date_range(client, tmp_path, monkeypat
     )
 
     assert response.status_code == 202
+    assert response.get_json()["data"]["channel_id"] == "UC1234567890123456789012"
     assert calls[0][-6:] == [
         "--channel-id", "UC1234567890123456789012",
         "--start-date", "2025-01-01",

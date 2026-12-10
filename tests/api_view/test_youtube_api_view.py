@@ -345,6 +345,27 @@ def test_youtube_cache_channel_list_includes_all_cached_channels(client):
     assert response.status_code == 200
     assert response.get_json()["data"] == expected
 
+def test_youtube_cache_channel_list_filters_by_exact_tag(client):
+    from types import SimpleNamespace
+
+    channels = [
+        {"channel_id": "channel1", "channel_title": "VTuber A", "tags": ["VTuber"]},
+        {"channel_id": "channel2", "channel_title": "VTuber B", "tags": ["VTuber", "ゲーム"]},
+        {"channel_id": "channel3", "channel_title": "Other", "tags": ["VTuber関連"]},
+    ]
+    cache_db = SimpleNamespace(list_all_channels=lambda: channels)
+    with patch(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        return_value=cache_db,
+    ):
+        response = client.get("/api/youtube/cache/channels?tag=VTuber")
+
+    assert response.status_code == 200
+    assert [item["channel_id"] for item in response.get_json()["data"]] == [
+        "channel1", "channel2"
+    ]
+
+
 def test_youtube_cache_tag_list_success(client):
     from types import SimpleNamespace
 

@@ -433,7 +433,7 @@ def register_picshelf_routes(api_bp):
                 source_url TEXT PRIMARY KEY, image_id INTEGER NOT NULL,
                 markdown_path TEXT NOT NULL, imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
-            imported = {r["source_url"] for r in connection.execute("SELECT source_url FROM obsidian_imported_images")}
+            imported = {r["source_url"] for r in connection.execute("SELECT o.source_url FROM obsidian_imported_images o JOIN images i ON i.id=o.image_id")}
         for path in base.rglob("*.md"):
             try:
                 resolved = path.resolve(strict=True)
@@ -499,7 +499,7 @@ def register_picshelf_routes(api_bp):
                 imported_count, failed = 0, []
                 for index, url in enumerate(metadata["image_urls"], 1):
                     with _connect() as connection:
-                        existing = connection.execute("SELECT image_id FROM obsidian_imported_images WHERE source_url=?", (url,)).fetchone()
+                        existing = connection.execute("SELECT o.image_id FROM obsidian_imported_images o JOIN images i ON i.id=o.image_id WHERE o.source_url=?", (url,)).fetchone()
                     if existing:
                         imported_count += 1
                         continue

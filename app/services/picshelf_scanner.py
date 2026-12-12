@@ -147,7 +147,7 @@ def _scan_worker(root, root_lock):
 
                     with _connect() as connection:
                         existing = connection.execute(
-                            "SELECT id, file_size, file_modified_at, file_exists "
+                            "SELECT id, file_size, file_modified_at, file_exists, width, height "
                             "FROM images WHERE root_id = ? AND relative_path = ?",
                             (root_id, relative_path),
                         ).fetchone()
@@ -167,6 +167,8 @@ def _scan_worker(root, root_lock):
                             existing["file_size"] != stat.st_size
                             or existing["file_modified_at"] != stat.st_mtime
                             or not existing["file_exists"]
+                            or existing["width"] is None
+                            or existing["height"] is None
                         ):
                             connection.execute(
                                 """

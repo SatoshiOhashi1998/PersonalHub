@@ -512,10 +512,6 @@ def register_picshelf_routes(api_bp):
                     if existing and not force_reimport:
                         imported_count += 1
                         continue
-                    if not existing:
-                        with _connect() as connection:
-                            connection.execute("DELETE FROM obsidian_imported_images WHERE source_url=?", (url,))
-                            connection.commit()
                     suffix = ".jpg"
                     match = re.search(r"(?:format=)(jpg|jpeg|png|gif|webp)", url, re.I)
                     if match:

@@ -9,7 +9,7 @@ from app.services.picshelf_db import (
 
 
 def register_picshelf_routes(api_bp: Blueprint):
-    @api_bp.get("/picshelf/health")
+    @api_bp.get("/api/picshelf/health")
     def picshelf_health():
         try:
             db_path = init_picshelf_database()

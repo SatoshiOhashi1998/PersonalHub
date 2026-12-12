@@ -15,6 +15,7 @@ from app.views.api import api_bp
 from app.scheduler import Scheduler
 from app.models import db
 from app.services.picshelf_db import init_picshelf_database
+from app.services.picshelf_scanner import start_scan
 
 
 def create_app(test_config=None):
@@ -77,6 +78,11 @@ def create_app(test_config=None):
     # テスト時は外部ディレクトリへの書き込みを避けるため初期化しない。
     if not app.config.get('TESTING'):
         init_picshelf_database()
+        try:
+            start_scan()
+        except Exception:
+            # PicShelfのスキャン開始失敗でPersonalHub全体の起動を妨げない。
+            app.logger.exception('PicShelf startup scan could not be started.')
 
     # テスト時はスケジューラーを起動しない
     if not app.config.get('TESTING'):

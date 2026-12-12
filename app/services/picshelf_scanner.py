@@ -6,6 +6,8 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+from PIL import Image
+
 from app.services.picshelf_db import get_picshelf_db_path
 
 SUPPORTED_EXTENSIONS = {
@@ -137,6 +139,11 @@ def _scan_worker(root, root_lock):
                     seen.add(relative_path)
                     found += 1
                     mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+                    try:
+                        with Image.open(resolved) as image:
+                            width, height = image.size
+                    except Exception:
+                        width = height = None
 
                     with _connect() as connection:
                         existing = connection.execute(
@@ -149,11 +156,11 @@ def _scan_worker(root, root_lock):
                                 """
                                 INSERT INTO images
                                     (root_id, relative_path, filename, mime_type,
-                                     file_size, file_modified_at, file_exists)
-                                VALUES (?, ?, ?, ?, ?, ?, 1)
+                                     file_size, file_modified_at, width, height, file_exists)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
                                 """,
                                 (root_id, relative_path, filename, mime_type,
-                                 stat.st_size, stat.st_mtime),
+                                 stat.st_size, stat.st_mtime, width, height),
                             )
                             added += 1
                         elif (
@@ -165,11 +172,12 @@ def _scan_worker(root, root_lock):
                                 """
                                 UPDATE images
                                 SET filename = ?, mime_type = ?, file_size = ?,
-                                    file_modified_at = ?, file_exists = 1,
+                                    file_modified_at = ?, width = ?, height = ?, file_exists = 1,
                                     updated_at = CURRENT_TIMESTAMP
                                 WHERE id = ?
                                 """,
-                                (filename, mime_type, stat.st_size, stat.st_mtime, existing["id"]),
+                                (filename, mime_type, stat.st_size, stat.st_mtime,
+                                 width, height, existing["id"]),
                             )
                             updated += 1
                         connection.commit()

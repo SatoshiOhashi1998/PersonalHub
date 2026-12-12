@@ -525,9 +525,24 @@ def register_picshelf_routes(api_bp):
                         with Image.open(temp) as image:
                             width, height = image.size
                             image.verify()
-                        counter = 1
-                        while target.exists():
-                            target = post_dir / f"image_{index:03d}_{counter}{suffix}"
+                        # ファイルだけでなくDB上の登録済みパスも確認する。
+                        # 元ファイルが外部削除されてDBレコードだけ残っている場合も、
+                        # 再インポートで同じUNIQUEキーを使わないようにする。
+                        counter = 0
+                        while True:
+                            if counter == 0:
+                                candidate = post_dir / f"image_{index:03d}{suffix}"
+                            else:
+                                candidate = post_dir / f"image_{index:03d}_{counter}{suffix}"
+                            relative_candidate = candidate.relative_to(root_path).as_posix()
+                            with _connect() as connection:
+                                registered = connection.execute(
+                                    "SELECT 1 FROM images WHERE root_id=? AND relative_path=?",
+                                    (root_id, relative_candidate),
+                                ).fetchone()
+                            if not candidate.exists() and not registered:
+                                target = candidate
+                                break
                             counter += 1
                         with temp.open("rb") as source, target.open("xb") as output:
                             target_created = True

@@ -307,14 +307,15 @@ def register_picshelf_routes(api_bp):
                     if size>MAX_UPLOAD_BYTES:raise ValueError("アップロード上限を超えています。")
                     out.write(chunk)
             with Image.open(temp) as im:
+                width, height = im.size
                 im.verify()
             os.replace(temp,target)
             stat=target.stat()
             mime=mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             with _connect() as c:
                 relative=target.relative_to(root_path).as_posix()
-                cur=c.execute("""INSERT INTO images(root_id,relative_path,filename,mime_type,file_size,file_modified_at,file_exists)
-                    VALUES(?,?,?,?,?,?,1)""",(root_id,relative,target.name,mime,stat.st_size,stat.st_mtime))
+                cur=c.execute("""INSERT INTO images(root_id,relative_path,filename,mime_type,file_size,file_modified_at,width,height,file_exists)
+                    VALUES(?,?,?,?,?,?,?,?,1)""",(root_id,relative,target.name,mime,stat.st_size,stat.st_mtime,width,height))
                 c.commit();image_id=cur.lastrowid
             return jsonify({"id":image_id,"filename":target.name,"relative_path":relative}),201
         except ValueError as exc:

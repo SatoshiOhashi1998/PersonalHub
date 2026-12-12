@@ -503,6 +503,9 @@ def register_picshelf_routes(api_bp):
                 for index, url in enumerate(metadata["image_urls"], 1):
                     with _connect() as connection:
                         existing = connection.execute("SELECT o.image_id FROM obsidian_imported_images o JOIN images i ON i.id=o.image_id WHERE o.source_url=?", (url,)).fetchone()
+                        if not existing:
+                            connection.execute("DELETE FROM obsidian_imported_images WHERE source_url=?", (url,))
+                            connection.commit()
                     if existing:
                         imported_count += 1
                         continue

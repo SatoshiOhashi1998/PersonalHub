@@ -175,6 +175,55 @@ def register_picshelf_routes(api_bp):
             "image_count":r["image_count"],"existing_count":r["existing_count"] or 0,
             "missing_count":r["missing_count"] or 0} for r in rows]})
 
+    @api_bp.get("/api/picshelf/directories")
+    def picshelf_directories():
+        """環境変数で登録された親フォルダ配下のディレクトリを再帰的に返す。"""
+        with _connect() as connection:
+            roots = connection.execute(
+                "SELECT id, name, path FROM image_roots WHERE enabled = 1 ORDER BY id"
+            ).fetchall()
+
+        items = []
+        for root in roots:
+            root_path = Path(root["path"]).resolve()
+            if not root_path.is_dir():
+                continue
+            items.append({
+                "root_id": root["id"], "root_name": root["name"],
+                "relative_path": "", "name": root["name"], "depth": 0,
+            })
+            for current_dir, dirnames, _filenames in os.walk(
+                root_path, topdown=True, followlinks=False
+            ):
+                current = Path(current_dir)
+                dirnames[:] = sorted(
+                    name for name in dirnames
+                    if not (current / name).is_symlink()
+                )
+                for dirname in dirnames:
+                    directory = current / dirname
+                    try:
+                        resolved = directory.resolve(strict=True)
+                        if os.path.commonpath([str(root_path), str(resolved)]) != str(root_path):
+                            continue
+                        relative = resolved.relative_to(root_path).as_posix()
+                        items.append({
+                            "root_id": root["id"], "root_name": root["name"],
+                            "relative_path": relative, "name": dirname,
+                            "depth": len(Path(relative).parts),
+                        })
+                    except (OSError, ValueError):
+                        continue
+
+            # 初期状態でもアップロード先として選べる仮想ディレクトリ。
+            if not any(x["root_id"] == root["id"] and x["relative_path"] == "PicShelf-Uploads" for x in items):
+                items.append({
+                    "root_id": root["id"], "root_name": root["name"],
+                    "relative_path": "PicShelf-Uploads", "name": "PicShelf-Uploads",
+                    "depth": 1,
+                })
+        return jsonify({"items": items})
+
     @api_bp.post("/api/picshelf/scan")
     def picshelf_start_scan():
         payload = request.get_json(silent=True) or {}
@@ -353,57 +402,127 @@ def register_picshelf_routes(api_bp):
 
     @api_bp.post("/api/picshelf/upload")
     def picshelf_upload():
-        if request.content_length and request.content_length > MAX_UPLOAD_BYTES + 1024 * 1024:
-            return jsonify({"message":"アップロード上限を超えています。"}),413
-        root_id=request.form.get("root_id",type=int)
-        uploaded=request.files.get("file")
-        if not root_id or not uploaded or not uploaded.filename:return jsonify({"message":"保存先とファイルを指定してください。"}),400
-        original_name=Path(uploaded.filename).name
-        suffix=Path(original_name).suffix.lower()
-        if suffix not in SUPPORTED_EXTENSIONS:return jsonify({"message":"対応していない画像形式です。"}),400
-        with _connect() as c:
-            root=c.execute("SELECT id,path,name FROM image_roots WHERE id=? AND enabled=1",(root_id,)).fetchone()
-        if root is None:return jsonify({"message":"保存先フォルダが見つかりません。"}),404
-        root_path=Path(root["path"]).resolve()
-        if not root_path.is_dir():return jsonify({"message":"保存先フォルダにアクセスできません。"}),400
-        upload_dir=(root_path/"PicShelf-Uploads").resolve()
-        if os.path.commonpath([str(root_path),str(upload_dir)])!=str(root_path):return jsonify({"message":"保存先が不正です。"}),400
-        upload_dir.mkdir(parents=True,exist_ok=True)
-        stem=re.sub(r"[^\w .()-]","_",Path(original_name).stem).strip(" .")[:120] or "image"
-        target=upload_dir/f"{stem}{suffix}"
-        counter=1
-        while target.exists():
-            target=upload_dir/f"{stem}_{counter}{suffix}";counter+=1
-        temp=upload_dir/f".{uuid.uuid4().hex}.upload"
-        size=0
+        if request.content_length and request.content_length > MAX_UPLOAD_BYTES * 20 + 2 * 1024 * 1024:
+            return jsonify({"message": "アップロード合計サイズの上限を超えています。"}), 413
+
+        root_id = request.form.get("root_id", type=int)
+        relative_dir = (request.form.get("relative_dir") or "PicShelf-Uploads").strip()
+        uploaded_files = request.files.getlist("files") or request.files.getlist("file")
+        uploaded_files = [item for item in uploaded_files if item and item.filename]
+        if not root_id or not uploaded_files:
+            return jsonify({"message": "保存先と画像ファイルを指定してください。"}), 400
+        if len(uploaded_files) > 20:
+            return jsonify({"message": "一度にアップロードできるのは20ファイルまでです。"}), 400
+
+        with _connect() as connection:
+            root = connection.execute(
+                "SELECT id, path, name FROM image_roots WHERE id = ? AND enabled = 1",
+                (root_id,),
+            ).fetchone()
+        if root is None:
+            return jsonify({"message": "保存先フォルダが見つかりません。"}), 404
+
+        root_path = Path(root["path"]).resolve()
+        if not root_path.is_dir():
+            return jsonify({"message": "保存先フォルダにアクセスできません。"}), 400
         try:
-            with temp.open("xb") as out:
+            # 絶対パス・親ディレクトリ参照・シンボリックリンクによる脱出を拒否する。
+            relative_path = Path(relative_dir) if relative_dir else Path(".")
+            if relative_path.is_absolute() or ".." in relative_path.parts:
+                raise ValueError
+            destination = (root_path / relative_path).resolve()
+            if os.path.commonpath([str(root_path), str(destination)]) != str(root_path):
+                raise ValueError
+            if destination.exists() and not destination.is_dir():
+                raise ValueError
+            destination.mkdir(parents=True, exist_ok=True)
+        except (OSError, ValueError):
+            return jsonify({"message": "アップロード先ディレクトリが不正です。"}), 400
+
+        results = []
+        total_size = 0
+        for uploaded in uploaded_files:
+            original_name = Path(uploaded.filename).name
+            suffix = Path(original_name).suffix.lower()
+            if suffix not in SUPPORTED_EXTENSIONS:
+                results.append({"filename": original_name, "success": False, "message": "対応していない画像形式です。"})
+                continue
+
+            stem = re.sub(r"[^\w .()-]", "_", Path(original_name).stem).strip(" .")[:120] or "image"
+            target = destination / f"{stem}{suffix}"
+            counter = 1
+            while target.exists():
+                target = destination / f"{stem}_{counter}{suffix}"
+                counter += 1
+
+            temp = destination / f".{uuid.uuid4().hex}.upload"
+            target_created = False
+            try:
+                size = 0
+                with temp.open("xb") as output:
+                    while True:
+                        chunk = uploaded.stream.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        size += len(chunk)
+                        total_size += len(chunk)
+                        if size > MAX_UPLOAD_BYTES:
+                            raise ValueError("ファイルサイズが上限を超えています。")
+                        if total_size > MAX_UPLOAD_BYTES * 20:
+                            raise ValueError("合計アップロードサイズが上限を超えています。")
+                        output.write(chunk)
+
+                with Image.open(temp) as image:
+                    width, height = image.size
+                    image.verify()
+
+                # 既存ファイルを上書きしない。競合時は別名に切り替える。
                 while True:
-                    chunk=uploaded.stream.read(1024*1024)
-                    if not chunk:break
-                    size+=len(chunk)
-                    if size>MAX_UPLOAD_BYTES:raise ValueError("アップロード上限を超えています。")
-                    out.write(chunk)
-            with Image.open(temp) as im:
-                width, height = im.size
-                im.verify()
-            os.replace(temp,target)
-            stat=target.stat()
-            mime=mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-            with _connect() as c:
-                relative=target.relative_to(root_path).as_posix()
-                cur=c.execute("""INSERT INTO images(root_id,relative_path,filename,mime_type,file_size,file_modified_at,width,height,file_exists)
-                    VALUES(?,?,?,?,?,?,?,?,1)""",(root_id,relative,target.name,mime,stat.st_size,stat.st_mtime,width,height))
-                c.commit();image_id=cur.lastrowid
-            return jsonify({"id":image_id,"filename":target.name,"relative_path":relative}),201
-        except ValueError as exc:
-            return jsonify({"message":str(exc)}),413 if "上限" in str(exc) else 400
-        except Exception:
-            try:target.unlink(missing_ok=True)
-            except Exception:pass
-            return jsonify({"message":"画像のアップロードに失敗しました。"}),400
-        finally:
-            temp.unlink(missing_ok=True)
+                    try:
+                        with temp.open("rb") as source, target.open("xb") as output:
+                            import shutil
+                            shutil.copyfileobj(source, output)
+                        target_created = True
+                        break
+                    except FileExistsError:
+                        counter += 1
+                        target = destination / f"{stem}_{counter}{suffix}"
+
+                stat = target.stat()
+                mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                relative = target.relative_to(root_path).as_posix()
+                with _connect() as connection:
+                    cursor = connection.execute(
+                        """INSERT INTO images
+                        (root_id, relative_path, filename, mime_type, file_size,
+                         file_modified_at, width, height, file_exists)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)""",
+                        (root_id, relative, target.name, mime, stat.st_size,
+                         stat.st_mtime, width, height),
+                    )
+                    connection.commit()
+                    results.append({
+                        "id": cursor.lastrowid, "filename": target.name,
+                        "relative_path": relative, "success": True,
+                    })
+            except (OSError, ValueError) as exc:
+                if target_created:
+                    target.unlink(missing_ok=True)
+                results.append({"filename": original_name, "success": False, "message": str(exc)})
+            except Exception:
+                if target_created:
+                    target.unlink(missing_ok=True)
+                results.append({"filename": original_name, "success": False, "message": "アップロードに失敗しました。"})
+            finally:
+                temp.unlink(missing_ok=True)
+
+        succeeded = sum(1 for item in results if item["success"])
+        status_code = 201 if succeeded == len(results) else (207 if succeeded else 400)
+        return jsonify({
+            "uploaded_count": succeeded,
+            "failed_count": len(results) - succeeded,
+            "results": results,
+        }), status_code
 
     @api_bp.get("/api/picshelf/images/<int:image_id>/file")
     def picshelf_image_file(image_id):

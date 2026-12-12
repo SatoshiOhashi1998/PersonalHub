@@ -353,6 +353,8 @@ def register_picshelf_routes(api_bp):
 
     @api_bp.post("/api/picshelf/upload")
     def picshelf_upload():
+        if request.content_length and request.content_length > MAX_UPLOAD_BYTES + 1024 * 1024:
+            return jsonify({"message":"アップロード上限を超えています。"}),413
         root_id=request.form.get("root_id",type=int)
         uploaded=request.files.get("file")
         if not root_id or not uploaded or not uploaded.filename:return jsonify({"message":"保存先とファイルを指定してください。"}),400
@@ -367,7 +369,7 @@ def register_picshelf_routes(api_bp):
         upload_dir=(root_path/"PicShelf-Uploads").resolve()
         if os.path.commonpath([str(root_path),str(upload_dir)])!=str(root_path):return jsonify({"message":"保存先が不正です。"}),400
         upload_dir.mkdir(parents=True,exist_ok=True)
-        stem=re.sub(r"[^\\w .()-]","_",Path(original_name).stem).strip(" .")[:120] or "image"
+        stem=re.sub(r"[^\w .()-]","_",Path(original_name).stem).strip(" .")[:120] or "image"
         target=upload_dir/f"{stem}{suffix}"
         counter=1
         while target.exists():

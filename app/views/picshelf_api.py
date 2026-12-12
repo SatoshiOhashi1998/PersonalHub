@@ -11,6 +11,7 @@ from app.services.picshelf_db import (
     init_picshelf_database,
 )
 from app.services.picshelf_scanner import get_scan_status, start_scan
+from app.services.picshelf_thumbnails import get_thumbnail_path
 
 
 def _connect():
@@ -165,6 +166,7 @@ def register_picshelf_routes(api_bp):
                     "created_at": row["created_at"],
                     "updated_at": row["updated_at"],
                     "file_url": f"/api/picshelf/images/{row['id']}/file" if row["file_exists"] else None,
+                    "thumbnail_url": f"/api/picshelf/images/{row['id']}/thumbnail" if row["file_exists"] else None,
                 } for row in rows],
                 "pagination": {
                     "page": page,
@@ -200,3 +202,40 @@ def register_picshelf_routes(api_bp):
             return send_file(image_path, conditional=True)
         except (OSError, ValueError):
             return jsonify({"message": "画像ファイルを読み込めません。"}), 404
+
+
+    @api_bp.get("/api/picshelf/images/<int:image_id>/thumbnail")
+    def picshelf_image_thumbnail(image_id):
+        try:
+            with _connect() as connection:
+                row = connection.execute(
+                    """
+                    SELECT i.relative_path, i.file_exists, i.file_size,
+                           i.file_modified_at, r.path AS root_path
+                    FROM images i JOIN image_roots r ON r.id = i.root_id
+                    WHERE i.id = ?
+                    """,
+                    (image_id,),
+                ).fetchone()
+            if row is None or not row["file_exists"]:
+                return jsonify({"message": "画像が見つかりません。"}), 404
+
+            root_path = Path(row["root_path"]).resolve()
+            image_path = (root_path / row["relative_path"]).resolve(strict=True)
+            if os.path.commonpath([str(root_path), str(image_path)]) != str(root_path):
+                return jsonify({"message": "画像パスが不正です。"}), 403
+            thumbnail_path = get_thumbnail_path(
+                image_id, image_path, row["file_size"], row["file_modified_at"]
+            )
+            response = send_file(
+                thumbnail_path,
+                mimetype="image/jpeg",
+                conditional=True,
+                max_age=86400,
+            )
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            return response
+        except (OSError, ValueError):
+            return jsonify({"message": "サムネイルを生成・読み込みできません。"}), 404
+        except Exception:
+            return jsonify({"message": "サムネイルの処理に失敗しました。"}), 500

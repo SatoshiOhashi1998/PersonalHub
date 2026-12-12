@@ -40,7 +40,7 @@ def parse_markdown(path):
         if host in ALLOWED_IMAGE_HOSTS and url not in urls:
             urls.append(url)
     return {
-        "title": frontmatter.get("title") or path.stem,
+        "title": path.stem,
         "source": frontmatter.get("source", ""),
         "published": frontmatter.get("published", ""),
         "created": frontmatter.get("created", ""),

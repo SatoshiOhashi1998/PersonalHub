@@ -4,6 +4,7 @@ import os
 import re
 import sqlite3
 import uuid
+import shutil
 import secrets
 import time
 
@@ -479,10 +480,10 @@ def register_picshelf_routes(api_bp):
                 # 既存ファイルを上書きしない。競合時は別名に切り替える。
                 while True:
                     try:
-                        with temp.open("rb") as source, target.open("xb") as output:
-                            import shutil
-                            shutil.copyfileobj(source, output)
-                        target_created = True
+                        with target.open("xb") as output:
+                            target_created = True
+                            with temp.open("rb") as source:
+                                shutil.copyfileobj(source, output)
                         break
                     except FileExistsError:
                         counter += 1

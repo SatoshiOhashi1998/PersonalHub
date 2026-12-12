@@ -4,6 +4,12 @@ import os
 import re
 import sqlite3
 import uuid
+import secrets
+import time
+
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+from werkzeug.security import check_password_hash
+from flask import make_response
 from pathlib import Path
 
 from flask import jsonify, request, send_file
@@ -15,6 +21,29 @@ from app.services.picshelf_thumbnails import get_thumbnail_path, get_thumbnail_c
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff"}
 MAX_UPLOAD_BYTES = int(os.getenv("PICSHELF_MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+_LOGIN_ATTEMPTS = {}
+_LOGIN_LOCK_SECONDS = 900
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_ATTEMPTS = 5
+_SESSION_SECRET = os.getenv("PICSHELF_SESSION_SECRET") or os.getenv("SECRET_KEY") or secrets.token_urlsafe(48)
+
+
+def _auth_enabled():
+    return bool(os.getenv("PICSHELF_PASSWORD_HASH", "").strip())
+
+
+def _serializer():
+    return URLSafeTimedSerializer(_SESSION_SECRET, salt="picshelf-session-v1")
+
+
+def _authenticated():
+    token = request.cookies.get("picshelf_session", "")
+    if not token:
+        return False
+    try:
+        return _serializer().loads(token, max_age=12 * 60 * 60) == "picshelf-user"
+    except (BadSignature, SignatureExpired):
+        return False
 
 
 def _connect():
@@ -51,6 +80,53 @@ def _safe_image_path(root_path, relative_path):
 
 
 def register_picshelf_routes(api_bp):
+    @api_bp.before_app_request
+    def picshelf_auth_guard():
+        if not request.path.startswith("/api/picshelf/") or not _auth_enabled():
+            return None
+        if request.path in {"/api/picshelf/auth/status", "/api/picshelf/auth/login", "/api/picshelf/health"}:
+            return None
+        if not _authenticated():
+            return jsonify({"message": "ログインが必要です。", "auth_required": True}), 401
+        return None
+
+    @api_bp.get("/api/picshelf/auth/status")
+    def picshelf_auth_status():
+        return jsonify({"auth_required": _auth_enabled(), "authenticated": (not _auth_enabled()) or _authenticated()})
+
+    @api_bp.post("/api/picshelf/auth/login")
+    def picshelf_auth_login():
+        password_hash = os.getenv("PICSHELF_PASSWORD_HASH", "").strip()
+        if not password_hash:
+            return jsonify({"auth_required": False, "authenticated": True})
+        address = request.remote_addr or "unknown"
+        now = time.time()
+        attempts = _LOGIN_ATTEMPTS.get(address, {"count": 0, "window": now, "locked_until": 0})
+        if attempts["locked_until"] > now:
+            return jsonify({"message": "ログイン試行が多すぎます。しばらく待ってから再試行してください。"}), 429
+        if now - attempts["window"] > _LOGIN_WINDOW_SECONDS:
+            attempts = {"count": 0, "window": now, "locked_until": 0}
+        payload = request.get_json(silent=True) or {}
+        password = payload.get("password", "")
+        if not isinstance(password, str) or not check_password_hash(password_hash, password):
+            attempts["count"] += 1
+            if attempts["count"] >= _LOGIN_MAX_ATTEMPTS:
+                attempts["locked_until"] = now + _LOGIN_LOCK_SECONDS
+            _LOGIN_ATTEMPTS[address] = attempts
+            return jsonify({"message": "パスワードが正しくありません。"}), 401
+        _LOGIN_ATTEMPTS.pop(address, None)
+        response = make_response(jsonify({"authenticated": True}))
+        response.set_cookie("picshelf_session", _serializer().dumps("picshelf-user"),
+            max_age=12 * 60 * 60, httponly=True, secure=request.is_secure,
+            samesite="Lax", path="/api/picshelf")
+        return response
+
+    @api_bp.post("/api/picshelf/auth/logout")
+    def picshelf_auth_logout():
+        response = make_response(jsonify({"authenticated": False}))
+        response.delete_cookie("picshelf_session", path="/api/picshelf", httponly=True, samesite="Lax")
+        return response
+
     @api_bp.get("/api/picshelf/health")
     def picshelf_health():
         try:

@@ -54,7 +54,15 @@ def download_image(url, destination):
     parsed = urlparse(url)
     if parsed.scheme != "https" or (parsed.hostname or "").lower() not in ALLOWED_IMAGE_HOSTS:
         raise ValueError("許可されていない画像URLです。")
-    request = Request(url, headers={"User-Agent": "PicShelf/1.0"})
+    request = Request(url, headers={
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Referer": "https://x.com/",
+    })
     total = 0
     with urlopen(request, timeout=30) as response, destination.open("xb") as output:
         final_host = (urlparse(response.geturl()).hostname or "").lower()

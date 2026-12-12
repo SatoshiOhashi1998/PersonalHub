@@ -57,6 +57,9 @@ def download_image(url, destination):
     request = Request(url, headers={"User-Agent": "PicShelf/1.0"})
     total = 0
     with urlopen(request, timeout=30) as response, destination.open("xb") as output:
+        final_host = (urlparse(response.geturl()).hostname or "").lower()
+        if final_host not in ALLOWED_IMAGE_HOSTS or not response.geturl().startswith("https://"):
+            raise ValueError("画像サーバーのリダイレクト先が許可されていません。")
         if response.status != 200:
             raise ValueError(f"画像サーバーがHTTP {response.status}を返しました。")
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()

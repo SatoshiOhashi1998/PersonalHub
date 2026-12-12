@@ -496,6 +496,9 @@ def register_picshelf_routes(api_bp):
                 metadata = parse_markdown(markdown_path)
                 post_dir = destination / re.sub(r"[^\w .()-]", "_", markdown_path.stem)[:100]
                 post_dir.mkdir(parents=True, exist_ok=True)
+                post_dir = post_dir.resolve()
+                if os.path.commonpath([str(root_path), str(post_dir)]) != str(root_path):
+                    raise ValueError("保存先ディレクトリが不正です。")
                 imported_count, failed = 0, []
                 for index, url in enumerate(metadata["image_urls"], 1):
                     with _connect() as connection:
@@ -510,6 +513,7 @@ def register_picshelf_routes(api_bp):
                     filename = f"image_{index:03d}{suffix}"
                     target = post_dir / filename
                     temp = post_dir / ("." + uuid.uuid4().hex + ".download")
+                    target_created = False
                     try:
                         size = download_image(url, temp)
                         with Image.open(temp) as image:
@@ -520,6 +524,7 @@ def register_picshelf_routes(api_bp):
                             target = post_dir / f"image_{index:03d}_{counter}{suffix}"
                             counter += 1
                         with temp.open("rb") as source, target.open("xb") as output:
+                            target_created = True
                             shutil.copyfileobj(source, output)
                         stat = target.stat()
                         relative = target.relative_to(root_path).as_posix()
@@ -541,6 +546,8 @@ def register_picshelf_routes(api_bp):
                             connection.commit()
                         imported_count += 1
                     except Exception as exc:
+                        if target_created:
+                            target.unlink(missing_ok=True)
                         failed.append({"url": url, "message": str(exc)})
                     finally:
                         temp.unlink(missing_ok=True)

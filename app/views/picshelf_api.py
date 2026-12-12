@@ -463,6 +463,9 @@ def register_picshelf_routes(api_bp):
         selected_paths = payload.get("paths")
         root_id = payload.get("root_id")
         relative_dir = payload.get("relative_dir", "Obsidian-Imports")
+        force_reimport = payload.get("force_reimport", False)
+        if not isinstance(force_reimport, bool):
+            return jsonify({"message": "再ダウンロード設定が不正です。"}), 400
         if not isinstance(selected_paths, list) or not selected_paths or len(selected_paths) > 100:
             return jsonify({"message": "インポートするMarkdownを1〜100件選択してください。"}), 400
         try:
@@ -506,9 +509,13 @@ def register_picshelf_routes(api_bp):
                         if not existing:
                             connection.execute("DELETE FROM obsidian_imported_images WHERE source_url=?", (url,))
                             connection.commit()
-                    if existing:
+                    if existing and not force_reimport:
                         imported_count += 1
                         continue
+                    if not existing:
+                        with _connect() as connection:
+                            connection.execute("DELETE FROM obsidian_imported_images WHERE source_url=?", (url,))
+                            connection.commit()
                     suffix = ".jpg"
                     match = re.search(r"(?:format=)(jpg|jpeg|png|gif|webp)", url, re.I)
                     if match:
@@ -539,7 +546,10 @@ def register_picshelf_routes(api_bp):
                                  f"{metadata['description']}\nSource: {metadata['source']}\nPublished: {metadata['published']}\nCreated: {metadata['created']}",
                                  mimetypes.guess_type(target.name)[0] or "image/jpeg", size, stat.st_mtime, width, height))
                             image_id = cursor.lastrowid
-                            connection.execute("INSERT INTO obsidian_imported_images(source_url,image_id,markdown_path) VALUES(?,?,?)", (url,image_id,rel))
+                            connection.execute("""INSERT INTO obsidian_imported_images(source_url,image_id,markdown_path)
+                                VALUES(?,?,?) ON CONFLICT(source_url) DO UPDATE SET
+                                image_id=excluded.image_id, markdown_path=excluded.markdown_path,
+                                imported_at=CURRENT_TIMESTAMP""", (url,image_id,rel))
                             for tag in metadata["tags"]:
                                 tag = str(tag).strip()[:80]
                                 if tag:

@@ -133,7 +133,7 @@ def register_picshelf_routes(api_bp):
             db_path = init_picshelf_database()
             roots = get_image_roots()
             return jsonify({"status": "ok", "service": "PicShelf",
-                "database": {"configured": True, "available": db_path.is_file(), "path": str(db_path)},
+                "database": {"configured": True, "available": db_path.is_file()},
                 "image_roots": {"configured": len(roots), "available": sum(r["exists"] for r in roots),
                                 "unavailable": sum(not r["exists"] for r in roots)}})
         except Exception:

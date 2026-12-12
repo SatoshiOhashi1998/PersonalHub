@@ -239,3 +239,23 @@ def register_picshelf_routes(api_bp):
             return jsonify({"message": "サムネイルを生成・読み込みできません。"}), 404
         except Exception:
             return jsonify({"message": "サムネイルの処理に失敗しました。"}), 500
+
+
+    @api_bp.patch("/api/picshelf/images/<int:image_id>/favorite")
+    def picshelf_update_favorite(image_id):
+        payload = request.get_json(silent=True) or {}
+        is_favorite = payload.get("is_favorite")
+        if not isinstance(is_favorite, bool):
+            return jsonify({"message": "is_favoriteにはtrueまたはfalseを指定してください。"}), 400
+        try:
+            with _connect() as connection:
+                cursor = connection.execute(
+                    "UPDATE images SET is_favorite = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (1 if is_favorite else 0, image_id),
+                )
+                if cursor.rowcount == 0:
+                    return jsonify({"message": "画像が見つかりません。"}), 404
+                connection.commit()
+            return jsonify({"id": image_id, "is_favorite": is_favorite})
+        except Exception:
+            return jsonify({"message": "お気に入りの更新に失敗しました。"}), 500

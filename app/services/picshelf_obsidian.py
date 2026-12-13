@@ -34,11 +34,25 @@ def parse_markdown(path):
                         frontmatter["tags"] = []
                     frontmatter["tags"].append(line.split("-", 1)[1].strip().strip('"').strip("'"))
     urls = []
-    for match in IMAGE_RE.finditer(body):
-        url = match.group(1).rstrip(".,;")
-        host = (urlparse(url).hostname or "").lower()
-        if host in ALLOWED_IMAGE_HOSTS and url not in urls:
-            urls.append(url)
+    in_comments = False
+    for line in body.splitlines():
+        # Web ClipperのCommentsセクションはリプライ一覧なので、
+        # 見出し以降をすべて画像取得対象から除外する。
+        if re.match(r"^\\s{0,3}#{1,6}\\s+Comments\\s*#*\\s*$", line, re.IGNORECASE):
+            in_comments = True
+        if in_comments:
+            continue
+
+        # Markdownの引用ブロック内にある画像は引用RT等の画像なので除外する。
+        # 「>」の前に空白がある形式や、複数段の引用にも対応する。
+        if re.match(r"^\\s*>", line):
+            continue
+
+        for match in IMAGE_RE.finditer(line):
+            url = match.group(1).rstrip(".,;")
+            host = (urlparse(url).hostname or "").lower()
+            if host in ALLOWED_IMAGE_HOSTS and url not in urls:
+                urls.append(url)
     return {
         "title": path.stem,
         "source": frontmatter.get("source", ""),

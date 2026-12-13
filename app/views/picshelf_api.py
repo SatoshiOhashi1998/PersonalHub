@@ -547,8 +547,10 @@ def register_picshelf_routes(api_bp):
         force_reimport = payload.get("force_reimport", False)
         if not isinstance(force_reimport, bool):
             return jsonify({"message": "再ダウンロード設定が不正です。"}), 400
-        if not isinstance(selected_paths, list) or not selected_paths or len(selected_paths) > 100:
-            return jsonify({"message": "インポートするMarkdownを1〜100件選択してください。"}), 400
+        # 大量のObsidianノートをまとめて取り込めるよう、1回の上限を1000件に拡張する。
+        # 無制限にすると誤操作による巨大リクエスト・長時間処理につながるため上限は維持する。
+        if not isinstance(selected_paths, list) or not selected_paths or len(selected_paths) > 1000:
+            return jsonify({"message": "インポートするMarkdownを1〜1000件選択してください。"}), 400
         try:
             root_id = int(root_id)
             if not isinstance(relative_dir, str) or Path(relative_dir).is_absolute() or ".." in Path(relative_dir).parts:

@@ -70,6 +70,22 @@ def _image_payload(row, tags=None):
     }
 
 
+
+def _apply_obsidian_tags(connection, image_id, tags):
+    """Markdownのタグを画像に追加する。既存タグは削除しない。"""
+    for value in tags:
+        tag = str(value).strip()[:80]
+        if not tag:
+            continue
+        connection.execute("INSERT OR IGNORE INTO tags(name) VALUES(?)", (tag,))
+        tag_id = connection.execute(
+            "SELECT id FROM tags WHERE name=?", (tag,)
+        ).fetchone()["id"]
+        connection.execute(
+            "INSERT OR IGNORE INTO image_tags(image_id,tag_id) VALUES(?,?)",
+            (image_id, tag_id),
+        )
+
 def _safe_image_path(root_path, relative_path):
     root = Path(root_path).resolve()
     path = (root / relative_path).resolve(strict=True)
@@ -593,6 +609,11 @@ def register_picshelf_routes(api_bp):
                             connection.execute("DELETE FROM obsidian_imported_images WHERE source_url=?", (url,))
                             connection.commit()
                     if existing and not force_reimport:
+                        # 取得済み画像も、Markdown側のタグを再適用する。
+                        # 画像ファイルの再ダウンロードは行わない。
+                        with _connect() as connection:
+                            _apply_obsidian_tags(connection, existing["image_id"], metadata["tags"])
+                            connection.commit()
                         imported_count += 1
                         continue
                     suffix = ".jpg"
@@ -644,12 +665,7 @@ def register_picshelf_routes(api_bp):
                                 VALUES(?,?,?) ON CONFLICT(source_url) DO UPDATE SET
                                 image_id=excluded.image_id, markdown_path=excluded.markdown_path,
                                 imported_at=CURRENT_TIMESTAMP""", (url,image_id,rel))
-                            for tag in metadata["tags"]:
-                                tag = str(tag).strip()[:80]
-                                if tag:
-                                    connection.execute("INSERT OR IGNORE INTO tags(name) VALUES(?)", (tag,))
-                                    tag_id = connection.execute("SELECT id FROM tags WHERE name=?", (tag,)).fetchone()["id"]
-                                    connection.execute("INSERT OR IGNORE INTO image_tags(image_id,tag_id) VALUES(?,?)", (image_id,tag_id))
+                            _apply_obsidian_tags(connection, image_id, metadata["tags"])
                             connection.commit()
                         imported_count += 1
                     except Exception as exc:

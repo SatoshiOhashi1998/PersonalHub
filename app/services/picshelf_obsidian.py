@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+import frontmatter
+
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\((https?://[^\s)]+)\)", re.IGNORECASE)
 ALLOWED_IMAGE_HOSTS = {"pbs.twimg.com"}
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
@@ -15,24 +17,21 @@ def parse_markdown(path):
     if path.stat().st_size > MAX_MARKDOWN_BYTES:
         raise ValueError("Markdownファイルが大きすぎます。")
     content = path.read_text(encoding="utf-8-sig")
-    frontmatter = {}
-    body = content
-    if content.startswith("---"):
-        parts = content.split("---", 2)
-        if len(parts) == 3:
-            body = parts[2]
-            current_key = None
-            for line in parts[1].splitlines():
-                match = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", line)
-                if match:
-                    current_key, value = match.groups()
-                    value = value.strip().strip('"').strip("'")
-                    frontmatter[current_key] = value
-                elif current_key == "tags" and re.match(r"^\s+-\s+", line):
-                    frontmatter.setdefault("tags", [])
-                    if not isinstance(frontmatter["tags"], list):
-                        frontmatter["tags"] = []
-                    frontmatter["tags"].append(line.split("-", 1)[1].strip().strip('"').strip("'"))
+    # python-frontmatterでYAMLを解析し、箇条書き・インライン配列などの
+    # 標準的なタグ表現をまとめて扱う。
+    post = frontmatter.loads(content)
+    metadata = post.metadata
+    body = post.content
+    raw_tags = metadata.get("tags", [])
+    if isinstance(raw_tags, str):
+        raw_tags = [raw_tags]
+    if not isinstance(raw_tags, (list, tuple, set)):
+        raw_tags = []
+    tags = []
+    for value in raw_tags:
+        tag = str(value).strip()
+        if tag and tag not in tags:
+            tags.append(tag)
     urls = []
     in_comments = False
     for line in body.splitlines():
@@ -55,11 +54,11 @@ def parse_markdown(path):
                 urls.append(url)
     return {
         "title": path.stem,
-        "source": frontmatter.get("source", ""),
-        "published": frontmatter.get("published", ""),
-        "created": frontmatter.get("created", ""),
-        "description": frontmatter.get("description", ""),
-        "tags": frontmatter.get("tags", []) if isinstance(frontmatter.get("tags", []), list) else [],
+        "source": str(metadata.get("source", "") or ""),
+        "published": str(metadata.get("published", "") or ""),
+        "created": str(metadata.get("created", "") or ""),
+        "description": str(metadata.get("description", "") or ""),
+        "tags": tags,
         "image_urls": urls,
     }
 

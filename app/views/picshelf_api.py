@@ -388,6 +388,87 @@ def register_picshelf_routes(api_bp):
             c.commit()
         return jsonify({"id":image_id,"tag_ids":sorted(set(ids))})
 
+    @api_bp.patch("/api/picshelf/images/bulk")
+    def picshelf_bulk_update_images():
+        payload = request.get_json(silent=True) or {}
+        ids = payload.get("ids")
+        if not isinstance(ids, list) or not ids or len(ids) > 500 or any(type(x) is not int or x <= 0 for x in ids):
+            return jsonify({"message": "idsは1〜500件の正の整数配列で指定してください。"}), 400
+        ids = sorted(set(ids))
+        has_favorite = "is_favorite" in payload
+        has_tags = "tag_ids" in payload
+        if not has_favorite and not has_tags:
+            return jsonify({"message": "更新する項目を指定してください。"}), 400
+        if has_favorite and not isinstance(payload["is_favorite"], bool):
+            return jsonify({"message": "is_favoriteは真偽値で指定してください。"}), 400
+        tag_ids = payload.get("tag_ids", [])
+        tag_mode = payload.get("tag_mode", "add")
+        if has_tags and (not isinstance(tag_ids, list) or any(type(x) is not int or x <= 0 for x in tag_ids) or tag_mode not in ("add", "remove", "replace")):
+            return jsonify({"message": "タグの指定が不正です。"}), 400
+        tag_ids = sorted(set(tag_ids))
+        with _connect() as connection:
+            placeholders = ",".join("?" for _ in ids)
+            found = {row["id"] for row in connection.execute(
+                f"SELECT id FROM images WHERE id IN ({placeholders})", ids
+            )}
+            if found != set(ids):
+                return jsonify({"message": "存在しない画像が選択されています。"}), 404
+            if has_tags and tag_ids:
+                valid = {row["id"] for row in connection.execute(
+                    f"SELECT id FROM tags WHERE id IN ({','.join('?' for _ in tag_ids)})", tag_ids
+                )}
+                if valid != set(tag_ids):
+                    return jsonify({"message": "存在しないタグが含まれています。"}), 400
+            if has_favorite:
+                connection.execute(
+                    f"UPDATE images SET is_favorite=?, updated_at=CURRENT_TIMESTAMP WHERE id IN ({placeholders})",
+                    [int(payload["is_favorite"]), *ids],
+                )
+            if has_tags:
+                for image_id in ids:
+                    if tag_mode == "replace":
+                        connection.execute("DELETE FROM image_tags WHERE image_id=?", (image_id,))
+                    if tag_mode == "remove":
+                        if tag_ids:
+                            connection.execute(
+                                f"DELETE FROM image_tags WHERE image_id=? AND tag_id IN ({','.join('?' for _ in tag_ids)})",
+                                [image_id, *tag_ids],
+                            )
+                    elif tag_mode == "add" or tag_mode == "replace":
+                        connection.executemany(
+                            "INSERT OR IGNORE INTO image_tags(image_id,tag_id) VALUES(?,?)",
+                            [(image_id, tag_id) for tag_id in tag_ids],
+                        )
+            connection.commit()
+        return jsonify({"updated_count": len(ids), "ids": ids})
+
+    @api_bp.post("/api/picshelf/missing/delete")
+    def picshelf_delete_missing_images():
+        payload = request.get_json(silent=True) or {}
+        ids = payload.get("ids")
+        if not isinstance(ids, list) or not ids or len(ids) > 500 or any(type(x) is not int or x <= 0 for x in ids):
+            return jsonify({"message": "idsは1〜500件の正の整数配列で指定してください。"}), 400
+        ids = sorted(set(ids))
+        with _connect() as connection:
+            placeholders = ",".join("?" for _ in ids)
+            rows = connection.execute(
+                f"SELECT id FROM images WHERE file_exists=0 AND id IN ({placeholders})", ids
+            ).fetchall()
+            delete_ids = [row["id"] for row in rows]
+            if delete_ids:
+                delete_marks = ",".join("?" for _ in delete_ids)
+                connection.execute(f"DELETE FROM image_tags WHERE image_id IN ({delete_marks})", delete_ids)
+                connection.execute(f"DELETE FROM images WHERE file_exists=0 AND id IN ({delete_marks})", delete_ids)
+                connection.commit()
+        cache_dir = get_thumbnail_cache_dir()
+        for image_id in delete_ids:
+            for cached in cache_dir.glob(f"{image_id}_*.jpg"):
+                try:
+                    cached.unlink()
+                except OSError:
+                    pass
+        return jsonify({"deleted_count": len(delete_ids), "source_files_deleted": 0})
+
     @api_bp.get("/api/picshelf/missing")
     def picshelf_missing_images():
         with _connect() as c:

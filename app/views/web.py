@@ -186,3 +186,23 @@ def v_portal_static(path):
 
     # React Routerの画面URLを直接開いた場合はSPAのindex.htmlへ戻す
     return send_from_directory(v_portal_dir, "index.html")
+
+
+# PicShelf (React SPA)
+@web.route("/react/PicShelf")
+@web.route("/react/PicShelf/")
+def pic_shelf():
+    picshelf_dir = os.path.join(current_app.static_folder, "react", "PicShelf")
+    return send_from_directory(picshelf_dir, "index.html")
+
+
+@web.route("/react/PicShelf/<path:path>")
+def pic_shelf_static(path):
+    picshelf_dir = os.path.join(current_app.static_folder, "react", "PicShelf")
+    file_path = os.path.join(picshelf_dir, path)
+
+    if os.path.isfile(file_path):
+        return send_from_directory(picshelf_dir, path)
+
+    # React Routerなどの画面URLを直接開いた場合はSPAのindex.htmlへ戻す
+    return send_from_directory(picshelf_dir, "index.html")

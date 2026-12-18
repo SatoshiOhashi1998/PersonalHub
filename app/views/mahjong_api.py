@@ -51,7 +51,7 @@ def register_mahjong_routes(api_bp):
                 if not path.is_file():
                     raise FileNotFoundError(str(path))
                 frame = pd.read_csv(path)
-                data[key] = frame.where(pd.notna(frame), None).to_dict(orient="records")
+                data[key] = frame.astype(object).where(pd.notna(frame), None).to_dict(orient="records")
             except Exception:
                 current_app.logger.exception("Failed to load Mahjong dataset: %s", env_name)
                 data[key] = []

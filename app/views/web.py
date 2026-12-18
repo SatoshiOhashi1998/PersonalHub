@@ -5,6 +5,7 @@ from flask import (
     render_template,
     send_from_directory,
     current_app,
+    redirect,
 )
 
 web = Blueprint("web", __name__)
@@ -19,34 +20,24 @@ def index():
 
 @web.route("/mahjong", methods=["GET", "POST"])
 def mahjong():
-    env_paths = [
-        os.getenv("MAIN_DATA"),
-        os.getenv("VERSUS_TWO"),
-        os.getenv("NO_TENPAI"),
-        os.getenv("DEAL_IN_RATE"),
-        os.getenv("HANCHAN_EARNINGS"),
-        os.getenv("RIICHI_EV"),
-        os.getenv("OPEN_HAND_EV"),
-    ]
-    labels = [
-        "main_data",
-        "versus_two",
-        "no_tenpai",
-        "deal_in_rate",
-        "hanchan_earnings",
-        "riichi_ev_path",
-        "open_hand_ev_path",
-    ]
+    """旧URLからStudy MahjongのReactアプリへ移動する。"""
+    return redirect("/react/StudyMahjong/", code=302)
 
-    send_data = {}
-    for path, label in zip(env_paths, labels):
-        if path:
-            df = pd.read_csv(path)
-            send_data[label] = df.to_dict(orient="records")
-        else:
-            send_data[label] = []
 
-    return render_template("mahjong.html", data=send_data)
+@web.route("/react/StudyMahjong")
+@web.route("/react/StudyMahjong/")
+def study_mahjong():
+    study_mahjong_dir = os.path.join(current_app.static_folder, "react", "StudyMahjong")
+    return send_from_directory(study_mahjong_dir, "index.html")
+
+
+@web.route("/react/StudyMahjong/<path:path>")
+def study_mahjong_static(path):
+    study_mahjong_dir = os.path.join(current_app.static_folder, "react", "StudyMahjong")
+    file_path = os.path.join(study_mahjong_dir, path)
+    if os.path.isfile(file_path):
+        return send_from_directory(study_mahjong_dir, path)
+    return send_from_directory(study_mahjong_dir, "index.html")
 
 
 @web.route("/api-tool", methods=["GET"])

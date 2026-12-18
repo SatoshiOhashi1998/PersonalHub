@@ -16,6 +16,7 @@ from app.scheduler import Scheduler
 from app.models import db
 from app.services.picshelf_db import init_picshelf_database
 from app.services.picshelf_scanner import start_scan
+from app.services.mahjong_db import init_mahjong_database
 
 
 def create_app(test_config=None):
@@ -78,6 +79,7 @@ def create_app(test_config=None):
     # テスト時は外部ディレクトリへの書き込みを避けるため初期化しない。
     if not app.config.get('TESTING'):
         init_picshelf_database()
+        init_mahjong_database()
         try:
             start_scan()
         except Exception:

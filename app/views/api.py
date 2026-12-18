@@ -18,6 +18,7 @@ from app.views.habit_api import register_habit_routes
 from app.views.chatscope_api import register_chatscope_routes
 from app.views.chatscope_collection_api import register_chatscope_collection_routes
 from app.views.picshelf_api import register_picshelf_routes
+from app.views.mahjong_api import register_mahjong_routes
 
 
 api_bp = Blueprint("api", __name__)
@@ -40,3 +41,4 @@ register_habit_routes(api_bp)
 register_chatscope_routes(api_bp)
 register_chatscope_collection_routes(api_bp)
 register_picshelf_routes(api_bp)
+register_mahjong_routes(api_bp)

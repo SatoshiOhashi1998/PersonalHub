@@ -17,6 +17,7 @@ from app.models import db
 from app.services.picshelf_db import init_picshelf_database
 from app.services.picshelf_scanner import start_scan
 from app.services.mahjong_db import init_mahjong_database
+from app.services.shogi_db import init_shogi_database
 
 
 def create_app(test_config=None):
@@ -80,6 +81,7 @@ def create_app(test_config=None):
     if not app.config.get('TESTING'):
         init_picshelf_database()
         init_mahjong_database()
+        init_shogi_database()
         try:
             start_scan()
         except Exception:

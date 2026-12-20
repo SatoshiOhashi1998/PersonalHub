@@ -438,3 +438,83 @@ def test_youtube_tag_comment_export_success(client):
 
 
 
+
+
+
+def test_youtube_info_uses_local_cache_for_watch_history_video(client):
+    from types import SimpleNamespace
+
+    class FakeQuery:
+        def filter_by(self, **kwargs):
+            assert kwargs == {"video_id": "cached-watch-video", "media_type": "youtube"}
+            return self
+
+        def filter(self, condition):
+            return self
+
+        def first(self):
+            return object()
+
+    fake_comment = SimpleNamespace(
+        query=FakeQuery(),
+        content=SimpleNamespace(like=lambda pattern: pattern),
+    )
+    expected = {
+        "video_id": "cached-watch-video",
+        "title": "Cached watch video",
+        "channel_title": "Test channel",
+        "thumbnail_high": "https://example.com/thumb.jpg",
+    }
+    cache_db = SimpleNamespace(
+        get_video_details_by_id=lambda video_id: expected
+        if video_id == "cached-watch-video"
+        else None,
+    )
+
+    with (
+        patch("app.views.youtube_api_view.Comment", fake_comment),
+        patch("myutils.youtube_api.youtube_db.YouTubeDB", return_value=cache_db),
+        patch("app.views.youtube_api_view.fetch_youtube_video_info") as fetch_info,
+        patch("app.views.youtube_api_view.register_watch_comment"),
+    ):
+        response = client.get("/api/youtube/cached-watch-video/info")
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] == {
+        "id": "cached-watch-video",
+        "filetitle": "Cached watch video",
+        "dirpath": "YouTube / Test channel",
+        "thumbnail": "https://example.com/thumb.jpg",
+        "type": "youtube",
+    }
+    fetch_info.assert_not_called()
+
+
+def test_youtube_info_does_not_fall_back_to_api_when_watch_history_cache_is_missing(client):
+    from types import SimpleNamespace
+
+    class FakeQuery:
+        def filter_by(self, **kwargs):
+            return self
+
+        def filter(self, condition):
+            return self
+
+        def first(self):
+            return object()
+
+    fake_comment = SimpleNamespace(
+        query=FakeQuery(),
+        content=SimpleNamespace(like=lambda pattern: pattern),
+    )
+    cache_db = SimpleNamespace(get_video_details_by_id=lambda video_id: None)
+
+    with (
+        patch("app.views.youtube_api_view.Comment", fake_comment),
+        patch("myutils.youtube_api.youtube_db.YouTubeDB", return_value=cache_db),
+        patch("app.views.youtube_api_view.fetch_youtube_video_info") as fetch_info,
+    ):
+        response = client.get("/api/youtube/missing-watch-cache/info")
+
+    assert_error(response, 404, "Watch-history video cache not found")
+    fetch_info.assert_not_called()

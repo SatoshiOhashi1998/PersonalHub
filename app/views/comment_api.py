@@ -126,7 +126,7 @@ def register_comment_routes(api_bp):
         """指定期間の視聴履歴と動画キャッシュをまとめて返す。"""
         from myutils.youtube_api.youtube_db import YouTubeDB
 
-        date_pattern = re.compile(r"視聴日:\\s*(\\d{4}-\\d{2}-\\d{2})")
+        date_pattern = re.compile(r"視聴日:\s*(\d{4}-\d{2}-\d{2})")
         start_value = request.args.get("from", "")
         end_value = request.args.get("to", "")
         try:
@@ -141,7 +141,6 @@ def register_comment_routes(api_bp):
             comments = (
                 Comment.query
                 .filter(
-                    Comment.media_type.ilike("%youtube%"),
                     Comment.content.like("%視聴日:%"),
                 )
                 .order_by(Comment.created_at.desc(), Comment.id.desc())

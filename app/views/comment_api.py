@@ -36,6 +36,90 @@ def register_comment_routes(api_bp):
             for comment in comments
         ])
 
+    @api_bp.route("/api/database/comments/with-media", methods=["GET"])
+    def get_comments_with_media():
+        """コメントと関連メディアのタイトルをまとめて返す。"""
+        try:
+            comments = (
+                Comment.query
+                .order_by(Comment.created_at.desc(), Comment.id.desc())
+                .all()
+            )
+
+            # コメントに含まれるIDだけを対象にし、動画・音声DBは種別ごとに
+            # まとめて参照する。メディアAPIの公開IDはnew_nameの拡張子を除いた値。
+            media_ids = {
+                comment.video_id
+                for comment in comments
+                if comment.video_id
+            }
+            titles = {}
+
+            if media_ids:
+                import os
+                from app.models import MusicDataModel, VideoDataModel
+
+                for model, media_type in (
+                    (VideoDataModel, "video"),
+                    (MusicDataModel, "audio"),
+                ):
+                    records = model.query.all()
+                    for record in records:
+                        public_id = os.path.splitext(record.new_name)[0]
+                        if public_id in media_ids:
+                            titles[(media_type, public_id)] = (
+                                record.original_name or record.new_name
+                            )
+
+            # YouTubeキャッシュは別DBのため、対象IDのみ参照する。
+            youtube_ids = {
+                comment.video_id
+                for comment in comments
+                if "youtube" in (comment.media_type or "").lower()
+            }
+            if youtube_ids:
+                from myutils.youtube_api.youtube_db import YouTubeDB
+
+                cache_db = YouTubeDB()
+                for video_id in youtube_ids:
+                    try:
+                        cached_video = cache_db.get_video_details_by_id(video_id)
+                        if cached_video:
+                            titles[("youtube", video_id)] = (
+                                cached_video.get("title")
+                                or cached_video.get("video_title")
+                            )
+                    except Exception:
+                        # 一部キャッシュの欠落・破損でコメント一覧全体を失敗させない。
+                        continue
+
+            result = []
+            for comment in comments:
+                media_type = (comment.media_type or "").lower()
+                if "youtube" in media_type:
+                    title = titles.get(("youtube", comment.video_id))
+                elif "audio" in media_type or "music" in media_type:
+                    title = titles.get(("audio", comment.video_id))
+                else:
+                    title = titles.get(("video", comment.video_id))
+
+                result.append({
+                    "id": comment.id,
+                    "video_id": comment.video_id,
+                    "author": comment.author,
+                    "media_type": comment.media_type,
+                    "content": comment.content,
+                    "created_at": (
+                        comment.created_at.isoformat()
+                        if comment.created_at else None
+                    ),
+                    "media_title": title,
+                })
+
+            return success(result)
+        except Exception as exc:
+            return error(str(exc), 500)
+
     @api_bp.route("/api/comments/<video_id>", methods=["POST"])
     def create_comment(video_id):
         data = request.get_json(silent=True)

@@ -120,6 +120,66 @@ def register_comment_routes(api_bp):
         except Exception as exc:
             return error(str(exc), 500)
 
+    @api_bp.route("/api/database/watch-history", methods=["GET"])
+    def get_watch_history():
+        """指定期間の視聴履歴とYouTube動画キャッシュをまとめて返す。"""
+        import re
+        from myutils.youtube_api.youtube_db import YouTubeDB
+
+        date_pattern = re.compile(r"視聴日:\s*(\d{4}-\d{2}-\d{2})")
+        start_value = request.args.get("from", "")
+        end_value = request.args.get("to", "")
+        try:
+            start_date = datetime.strptime(start_value, "%Y-%m-%d").date()
+            end_date = datetime.strptime(end_value, "%Y-%m-%d").date()
+            if start_date > end_date:
+                return error("開始日は終了日以前の日付を指定してください", 400)
+        except ValueError:
+            return error("開始日と終了日はYYYY-MM-DD形式で指定してください", 400)
+
+        try:
+            comments = (
+                Comment.query
+                .filter(Comment.content.like("%視聴日:%"))
+                .order_by(Comment.created_at.desc(), Comment.id.desc())
+                .all()
+            )
+            grouped = {}
+            for comment in comments:
+                if not comment.video_id:
+                    continue
+                match = date_pattern.search(comment.content or "")
+                if not match:
+                    continue
+                try:
+                    watched_date = datetime.strptime(match.group(1), "%Y-%m-%d").date()
+                except ValueError:
+                    continue
+                if start_date <= watched_date <= end_date:
+                    video_id = str(comment.video_id).strip()
+                    if video_id:
+                        grouped.setdefault(video_id, []).append(watched_date.isoformat())
+
+            cache_db = YouTubeDB()
+            result = []
+            for video_id, dates in grouped.items():
+                dates.sort(reverse=True)
+                try:
+                    video = cache_db.get_video_details_by_id(video_id)
+                except Exception:
+                    video = None
+                result.append({
+                    "videoId": video_id,
+                    "video": video,
+                    "dates": dates,
+                    "latestDate": dates[0] if dates else "",
+                })
+
+            result.sort(key=lambda item: item["latestDate"], reverse=True)
+            return success(result)
+        except Exception as exc:
+            return error(str(exc), 500)
+
     @api_bp.route("/api/comments/<video_id>", methods=["POST"])
     def create_comment(video_id):
         data = request.get_json(silent=True)

@@ -393,8 +393,38 @@ def register_youtube_routes(api_bp):
     @api_bp.route("/api/youtube/<video_id>/info", methods=["GET"])
     def get_youtube_info(video_id):
         try:
-            # YouTube APIから動画情報を取得
-            video_info = fetch_youtube_video_info(video_id)
+            # 視聴履歴コメントがある動画はキャッシュ必須。
+            # キャッシュが見つからない場合もYouTube APIへフォールバックしない。
+            has_watch_history = (
+                Comment.query
+                .filter_by(video_id=video_id, media_type="youtube")
+                .filter(Comment.content.like("%視聴日:%"))
+                .first()
+                is not None
+            )
+
+            if has_watch_history:
+                from myutils.youtube_api.youtube_db import YouTubeDB
+
+                cached_video = YouTubeDB().get_video_details_by_id(video_id)
+                if cached_video is None:
+                    return error("Watch-history video cache not found", 404)
+
+                channel_title = cached_video.get("channel_title")
+                video_info = {
+                    "id": cached_video["video_id"],
+                    "filetitle": cached_video["title"],
+                    "dirpath": (
+                        f"YouTube / {channel_title}"
+                        if channel_title
+                        else "YouTube"
+                    ),
+                    "thumbnail": cached_video.get("thumbnail_high"),
+                    "type": "youtube",
+                }
+            else:
+                # 視聴履歴を持たない動画は従来どおりキャッシュ優先で取得。
+                video_info = fetch_youtube_video_info(video_id)
 
             if not video_info:
                 return error("Video not found", 404)

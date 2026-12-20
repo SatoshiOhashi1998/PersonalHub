@@ -197,3 +197,21 @@ def pic_shelf_static(path):
 
     # React Routerなどの画面URLを直接開いた場合はSPAのindex.htmlへ戻す
     return send_from_directory(picshelf_dir, "index.html")
+
+
+# Study Shogi (React SPA)
+@web.route("/react/StudyShogi")
+@web.route("/react/StudyShogi/")
+def study_shogi():
+    shogi_dir = os.path.join(current_app.static_folder, "react", "StudyShogi")
+    return send_from_directory(shogi_dir, "index.html")
+
+
+@web.route("/react/StudyShogi/<path:path>")
+def study_shogi_static(path):
+    shogi_dir = os.path.join(current_app.static_folder, "react", "StudyShogi")
+    file_path = os.path.join(shogi_dir, path)
+    if os.path.isfile(file_path):
+        return send_from_directory(shogi_dir, path)
+    # React SPAの画面URLへ直接アクセスした場合はindex.htmlを返す。
+    return send_from_directory(shogi_dir, "index.html")

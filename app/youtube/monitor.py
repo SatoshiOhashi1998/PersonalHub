@@ -30,6 +30,7 @@ def _is_expected_non_live_message(message):
             "this live event will begin in",
             "will begin in",
             "the channel is not currently live",
+            "not currently live",
             "does not have a live stream",
             "no live stream",
             "no live videos",

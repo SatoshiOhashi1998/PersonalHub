@@ -21,10 +21,43 @@ CHANNEL_ID_PATTERN = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
 
 
+def _is_expected_non_live_message(message):
+    """Return True for normal YouTube states that are not monitoring failures."""
+    message = str(message).lower()
+    return any(
+        phrase in message
+        for phrase in (
+            "this live event will begin in",
+            "will begin in",
+            "the channel is not currently live",
+            "not currently live",
+            "does not have a live stream",
+            "no live stream",
+            "no live videos",
+        )
+    )
+
+
+class _YtDlpLogger:
+    """Forward yt-dlp diagnostics while suppressing expected offline/upcoming states."""
+
+    def debug(self, message):
+        logger.debug("%s", message)
+
+    def warning(self, message):
+        if not _is_expected_non_live_message(message):
+            logger.warning("%s", message)
+
+    def error(self, message):
+        if not _is_expected_non_live_message(message):
+            logger.error("%s", message)
+
+
 def _ydl_options(*, flat=False):
     return {
         "quiet": True,
         "no_warnings": True,
+        "logger": _YtDlpLogger(),
         "skip_download": True,
         "extract_flat": flat,
         "playlistend": 1 if flat else None,
@@ -160,20 +193,10 @@ def _fetch_live_stream(channel, *, extractor=None):
     except (DownloadError, UserNotLive) as exc:
         if isinstance(exc, UserNotLive):
             return None
-        message = str(exc).lower()
-        # yt-dlp reports channels without a current broadcast with a
-        # UserNotLive-style error. Authentication, network and extractor
-        # failures remain errors so they cannot be mistaken for offline.
-        if any(
-            phrase in message
-            for phrase in (
-                "does not have a live stream",
-                "no live stream",
-                "not currently live",
-                "no live videos",
-                "will begin in",
-            )
-        ):
+        # Upcoming premieres/events and channels without an active broadcast
+        # are expected offline states, not monitoring failures. The custom
+        # yt-dlp logger applies the same filter to its stderr-style diagnostics.
+        if _is_expected_non_live_message(exc):
             return None
         raise
     live = _find_live_entry(info)

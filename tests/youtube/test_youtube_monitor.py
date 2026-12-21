@@ -193,3 +193,49 @@ def test_yt_dlp_not_live_result_is_treated_as_offline(client):
     assert result["errors"] == 0
     state = db.session.get(YoutubeStreamState, CHANNEL_ID)
     assert state.is_live is False
+
+ 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "This live event will begin in 281 days.",
+        "This live event will begin in 27 hours.",
+        "This live event will begin in a few moments.",
+        "The channel is not currently live",
+    ],
+)
+def test_expected_upcoming_and_offline_errors_are_not_monitor_failures(client, message):
+    from yt_dlp.utils import DownloadError
+
+    _add_channel()
+    result = monitor_youtube_streams(
+        extractor=FakeExtractor(error=DownloadError(message))
+    )
+
+    assert result["checked"] == 1
+    assert result["errors"] == 0
+    channel = db.session.get(YoutubeChannel, CHANNEL_ID)
+    assert channel.last_error is None
+    state = db.session.get(YoutubeStreamState, CHANNEL_ID)
+    assert state.is_live is False
+
+
+def test_yt_dlp_logger_suppresses_expected_upcoming_errors(caplog):
+    from app.youtube.monitor import _YtDlpLogger
+
+    ydl_logger = _YtDlpLogger()
+    with caplog.at_level("ERROR"):
+        ydl_logger.error("ERROR: [youtube] abc: This live event will begin in 496 days.")
+        ydl_logger.error("ERROR: [youtube:tab] UCabc: The channel is not currently live")
+
+    assert caplog.records == []
+
+
+def test_yt_dlp_logger_keeps_unexpected_errors(caplog):
+    from app.youtube.monitor import _YtDlpLogger
+
+    ydl_logger = _YtDlpLogger()
+    with caplog.at_level("ERROR"):
+        ydl_logger.error("ERROR: [youtube] temporary network failure")
+
+    assert "temporary network failure" in caplog.text

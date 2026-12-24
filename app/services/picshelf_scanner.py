@@ -1,7 +1,6 @@
 """PicShelf画像フォルダのバックグラウンドスキャン。"""
 import mimetypes
 import os
-import sqlite3
 import threading
 from datetime import datetime
 from pathlib import Path

@@ -4,7 +4,7 @@ Flaskアプリケーションモジュール
 
 import os
 from datetime import timedelta
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 
 from flask import Flask
 from flask_cors import CORS
@@ -18,6 +18,33 @@ from app.services.picshelf_db import init_picshelf_database
 from app.services.picshelf_scanner import start_scan
 from app.services.mahjong_db import init_mahjong_database
 from app.services.shogi_db import init_shogi_database
+
+
+def _configure_sqlite(app):
+    """Configure SQLite connection behavior and enable WAL for file databases."""
+    engine = db.engine
+    if engine.dialect.name != "sqlite":
+        return
+
+    @event.listens_for(engine, "connect")
+    def configure_connection(connection, _connection_record):
+        cursor = connection.cursor()
+        try:
+            cursor.execute("PRAGMA busy_timeout = 30000")
+            cursor.execute("PRAGMA foreign_keys = ON")
+        finally:
+            cursor.close()
+
+    # WAL is persistent per database file. In-memory test databases cannot use WAL.
+    database_path = engine.url.database
+    if database_path and database_path != ":memory:":
+        with engine.connect() as connection:
+            mode = connection.exec_driver_sql("PRAGMA journal_mode = WAL").scalar()
+        if str(mode).lower() != "wal":
+            raise RuntimeError(
+                f"SQLite WAL mode could not be enabled (current mode: {mode!r})."
+            )
+        app.logger.info("SQLite WAL mode enabled for the main database.")
 
 
 def create_app(test_config=None):
@@ -57,10 +84,14 @@ def create_app(test_config=None):
         'SQLALCHEMY_TRACK_MODIFICATIONS',
         False
     )
+    engine_options = app.config.setdefault('SQLALCHEMY_ENGINE_OPTIONS', {})
+    connect_args = engine_options.setdefault('connect_args', {})
+    connect_args.setdefault('timeout', 30)
 
     db.init_app(app)
 
     with app.app_context():
+        _configure_sqlite(app)
         db.create_all()
         # 既存DBにも習慣記録の拡張カラムを追加する（既存記録はduration扱い）。
         inspector = inspect(db.engine)

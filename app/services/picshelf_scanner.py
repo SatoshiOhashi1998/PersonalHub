@@ -1,14 +1,13 @@
 """PicShelf画像フォルダのバックグラウンドスキャン。"""
 import mimetypes
 import os
-import sqlite3
 import threading
 from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
 
-from app.services.picshelf_db import get_picshelf_db_path
+from app.services.picshelf_db import connect_picshelf_database
 
 SUPPORTED_EXTENSIONS = {
     ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff",
@@ -19,10 +18,7 @@ _root_locks = {}
 
 
 def _connect():
-    connection = sqlite3.connect(get_picshelf_db_path(), timeout=30)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
+    return connect_picshelf_database()
 
 
 def get_scan_status(root_id=None):

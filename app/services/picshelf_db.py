@@ -1,7 +1,10 @@
-"""PicShelf専用SQLiteデータベースの初期化。"""
+"""PicShelf専用SQLiteデータベースの初期化と接続設定。"""
 import os
 import sqlite3
 from pathlib import Path
+
+SQLITE_TIMEOUT_SECONDS = 30
+SQLITE_BUSY_TIMEOUT_MS = SQLITE_TIMEOUT_SECONDS * 1000
 
 
 def get_picshelf_db_path():
@@ -9,6 +12,18 @@ def get_picshelf_db_path():
     if configured:
         return Path(configured).expanduser().resolve()
     return (Path(__file__).resolve().parents[2] / "data" / "picshelf.db").resolve()
+
+
+def connect_picshelf_database():
+    """Open a PicShelf connection with consistent lock-wait and FK settings."""
+    connection = sqlite3.connect(
+        get_picshelf_db_path(),
+        timeout=SQLITE_TIMEOUT_SECONDS,
+    )
+    connection.row_factory = sqlite3.Row
+    connection.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
 
 
 def get_image_roots():
@@ -31,8 +46,12 @@ def init_picshelf_database():
     db_path = get_picshelf_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with sqlite3.connect(db_path) as connection:
-        connection.execute("PRAGMA foreign_keys = ON")
+    with connect_picshelf_database() as connection:
+        mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+        if str(mode).lower() != "wal":
+            raise RuntimeError(
+                f"PicShelf SQLite WAL mode could not be enabled (current mode: {mode!r})."
+            )
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS image_roots (

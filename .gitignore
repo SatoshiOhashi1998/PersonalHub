@@ -41,7 +41,6 @@ logs/
 # Generated files
 app/build/*
 app/dist/*
-app/static/*
 app/modules/csv/*
 app/modules/db/*
 app/modules/excel/*
@@ -51,3 +50,12 @@ app/modules/json/*
 errorMsg.txt
 config/cookie.txt
 data/
+
+/app/static/csv/
+/app/static/excel/
+/app/static/image/
+/app/static/json/
+/app/static/video/
+/app/static/audio/
+/app/static/favicon.png
+/app/static/ffmpeg.exe

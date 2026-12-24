@@ -16,7 +16,7 @@ from pathlib import Path
 from flask import jsonify, request, send_file
 from PIL import Image
 
-from app.services.picshelf_db import get_image_roots, get_picshelf_db_path, init_picshelf_database
+from app.services.picshelf_db import connect_picshelf_database, get_image_roots, get_picshelf_db_path, init_picshelf_database
 from app.services.picshelf_scanner import get_scan_status, start_scan
 from app.services.picshelf_thumbnails import get_thumbnail_path, get_thumbnail_cache_dir
 
@@ -48,10 +48,7 @@ def _authenticated():
 
 
 def _connect():
-    connection = sqlite3.connect(get_picshelf_db_path(), timeout=30)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
+    return connect_picshelf_database()
 
 
 def _image_payload(row, tags=None):

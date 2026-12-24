@@ -57,38 +57,6 @@ def fetch_youtube_videos(query: str, max_results: int = 45) -> list:
     return items
 
 
-def fetch_youtube_live_status(video_id: str):
-    """YouTube Data APIの配信メタデータから動画のLIVE状態を判定する。
-
-    True: 配信中 / False: 通常動画・配信終了・配信予定 / None: 判定不能
-    """
-    if not video_id:
-        return None
-
-    yt_api = create_youtube_api()
-    response = yt_api.client.call(
-        "videos",
-        "list",
-        part="snippet,liveStreamingDetails",
-        id=video_id,
-    )
-    items = response.get("items", [])
-    if not items:
-        return None
-
-    item = items[0]
-    snippet = item.get("snippet", {})
-    live_details = item.get("liveStreamingDetails", {})
-    is_live = (
-        snippet.get("liveBroadcastContent") == "live"
-        or (
-            bool(live_details.get("actualStartTime"))
-            and not live_details.get("actualEndTime")
-        )
-    )
-    return bool(is_live)
-
-
 def fetch_youtube_video_info(video_id: str) -> dict:
     """YouTubeの動画詳細をキャッシュ優先で取得し、PersonalHub用に整形する。"""
     yt_api = create_youtube_api()

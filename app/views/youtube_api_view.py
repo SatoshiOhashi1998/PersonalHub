@@ -10,6 +10,7 @@ from app.media.media_downloader import download
 from app.media.media_paths import get_media_directories
 from app.youtube.youtube_api import (
     fetch_youtube_video_info,
+    fetch_youtube_live_status,
     fetch_youtube_videos,
 )
 from app.utils.api_response import success, error
@@ -428,6 +429,9 @@ def register_youtube_routes(api_bp):
 
             if not video_info:
                 return error("Video not found", 404)
+
+            # プレイヤー側の推測ではなく、YouTube Data APIの配信メタデータを使う。
+            video_info["live_status"] = fetch_youtube_live_status(video_id)
 
             # 視聴日コメントを登録
             register_watch_comment(video_id)

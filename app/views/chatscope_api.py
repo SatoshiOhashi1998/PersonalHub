@@ -208,9 +208,56 @@ def register_chatscope_routes(api_bp):
                 ).fetchone()[0]
                 rows = conn.execute(
                     f"""
+                    WITH parsed_comments AS (
+                        SELECT
+                            id, timestamp, comment, author_name, title, channel, date,
+                            CASE
+                                WHEN timestamp IS NULL OR TRIM(timestamp) = '' THEN NULL
+                                WHEN instr(
+                                    substr(timestamp, instr(timestamp, ':') + 1), ':'
+                                ) > 0 THEN
+                                    CAST(
+                                        substr(timestamp, 1, instr(timestamp, ':') - 1)
+                                        AS INTEGER
+                                    ) * 3600
+                                    + CAST(
+                                        substr(
+                                            timestamp,
+                                            instr(timestamp, ':') + 1,
+                                            instr(
+                                                substr(timestamp, instr(timestamp, ':') + 1),
+                                                ':'
+                                            ) - 1
+                                        ) AS INTEGER
+                                    ) * 60
+                                    + CAST(
+                                        substr(
+                                            timestamp,
+                                            instr(timestamp, ':')
+                                            + instr(
+                                                substr(timestamp, instr(timestamp, ':') + 1),
+                                                ':'
+                                            ) + 1
+                                        ) AS INTEGER
+                                    )
+                                ELSE
+                                    CAST(
+                                        substr(timestamp, 1, instr(timestamp, ':') - 1)
+                                        AS INTEGER
+                                    ) * 60
+                                    + CAST(
+                                        substr(timestamp, instr(timestamp, ':') + 1)
+                                        AS INTEGER
+                                    )
+                            END AS timestamp_seconds
+                        FROM comments{where}
+                    )
                     SELECT id, timestamp, comment, author_name, title, channel, date
-                    FROM comments{where}
-                    ORDER BY timestamp ASC, id ASC
+                    FROM parsed_comments
+                    ORDER BY
+                        timestamp_seconds IS NULL ASC,
+                        timestamp_seconds ASC,
+                        id ASC
                     LIMIT ? OFFSET ?
                     """,
                     [*params, per_page, (page - 1) * per_page],

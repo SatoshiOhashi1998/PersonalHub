@@ -138,12 +138,15 @@ def register_comment_routes(api_bp):
             return error("開始日と終了日はYYYY-MM-DD形式で指定してください", 400)
 
         try:
-            comments = (
-                Comment.query
-                .filter(Comment.content.like("%視聴日:%"))
-                .order_by(Comment.created_at.desc(), Comment.id.desc())
-                .all()
+            video_id = request.args.get("video_id", "").strip()
+            comments_query = Comment.query.filter(
+                Comment.content.like("%視聴日:%")
             )
+            if video_id:
+                comments_query = comments_query.filter(Comment.video_id == video_id)
+            comments = comments_query.order_by(
+                Comment.created_at.desc(), Comment.id.desc()
+            ).all()
             grouped = {}
             for comment in comments:
                 if not comment.video_id:

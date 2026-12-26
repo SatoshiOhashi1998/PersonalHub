@@ -1,12 +1,11 @@
 """MyProgress World API: initialization, reward configuration and collection."""
 import json
-import math
 import re
 from datetime import date, datetime, timedelta
 from sqlalchemy.exc import IntegrityError
 
 from flask import request
-from app.models import db, JST, HabitRecord, Comment
+from app.models import db, JST, Habit, HabitRecord, Comment
 from app.game_models import (
     GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
     GameRewardRule, GameRewardEvent, GameRewardEventItem,
@@ -22,6 +21,10 @@ RESOURCES = [
     ("coin", "コイン", "購入や装飾に使う通貨", 50),
 ]
 WATCH_PATTERN = re.compile(r"視聴日:\\s*(\\d{4}-\\d{2}-\\d{2})(?:\\s+(\\d+)\\s*回)?")
+
+
+def _today_jst():
+    return datetime.now(JST).date()
 
 
 def _ensure_game():
@@ -42,7 +45,7 @@ def _ensure_game():
             db.session.add(GamePlayerResource(player_id=player.id, resource_id=resource.id, amount=0))
 
     if GameRewardRuleSet.query.count() == 0:
-        db.session.add(GameRewardRuleSet(version=1, effective_from=date.today()))
+        db.session.add(GameRewardRuleSet(version=1, effective_from=_today_jst()))
 
     if GamePlot.query.filter_by(player_id=player.id).count() == 0:
         for y in range(5):
@@ -230,7 +233,7 @@ def register_game_routes(api_bp):
             if request.method == "GET":
                 ruleset = _active_rule_set(date.today())
                 rules = GameRewardRule.query.filter_by(rule_set_id=ruleset.id).all() if ruleset else []
-                habits = __import__("app.models", fromlist=["Habit"]).Habit.query.order_by("name").all()
+                habits = Habit.query.order_by(Habit.name.asc()).all()
                 from myutils.youtube_api.youtube_db import YouTubeDB
                 try:
                     channels = YouTubeDB().list_all_channels()
@@ -257,7 +260,7 @@ def register_game_routes(api_bp):
                 return error("rulesは配列で指定してください。", 400)
             current = GameRewardRuleSet.query.order_by(GameRewardRuleSet.version.desc()).first()
             next_version = (current.version if current else 0) + 1
-            effective_from = date.today() + timedelta(days=1)
+            effective_from = _today_jst() + timedelta(days=1)
             new_set = GameRewardRuleSet(version=next_version, effective_from=effective_from)
             db.session.add(new_set)
             db.session.flush()

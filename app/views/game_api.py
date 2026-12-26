@@ -20,7 +20,7 @@ RESOURCES = [
     ("knowledge", "知識", "研究や新施設の解放に使う資源", 40),
     ("coin", "コイン", "購入や装飾に使う通貨", 50),
 ]
-WATCH_PATTERN = re.compile(r"視聴日:\\s*(\\d{4}-\\d{2}-\\d{2})(?:\\s+(\\d+)\\s*回)?")
+WATCH_PATTERN = re.compile(r"視聴日:\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d+)\s*回)?")
 
 
 def _today_jst():

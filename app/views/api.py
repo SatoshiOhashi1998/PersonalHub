@@ -15,6 +15,7 @@ from app.views.youtube_monitor_api import register_youtube_monitor_routes
 from app.views.youtube_comment_api import register_youtube_comment_routes
 from app.views.my_progress_api import register_my_progress_routes
 from app.views.habit_api import register_habit_routes
+from app.views.game_api import register_game_routes
 from app.views.chatscope_api import register_chatscope_routes
 from app.views.chatscope_collection_api import register_chatscope_collection_routes
 from app.views.picshelf_api import register_picshelf_routes
@@ -39,6 +40,7 @@ register_youtube_monitor_routes(api_bp)
 register_youtube_comment_routes(api_bp)
 register_my_progress_routes(api_bp)
 register_habit_routes(api_bp)
+register_game_routes(api_bp)
 register_chatscope_routes(api_bp)
 register_chatscope_collection_routes(api_bp)
 register_picshelf_routes(api_bp)

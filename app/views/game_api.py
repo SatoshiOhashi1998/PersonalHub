@@ -216,7 +216,7 @@ def register_game_routes(api_bp):
                 "plot_id": b.plot_id, "x": b.grid_x, "y": b.grid_y,
                 "rotation": b.rotation, "level": b.level,
             } for b in GamePlacedBuilding.query.filter_by(player_id=player.id).all()]
-            ruleset = _active_rule_set(date.today())
+            ruleset = _active_rule_set(_today_jst())
             return success({
                 "player_id": player.id, "resources": resources, "plots": plots,
                 "buildings": buildings, "placed_buildings": placed,

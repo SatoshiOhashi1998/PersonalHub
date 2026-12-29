@@ -49,19 +49,25 @@ def register_watch_later_routes(api_bp):
         if any(item is None for item in normalized):
             return error("Every video must have a valid videoId (maximum 32 characters)", 400)
 
-        inserted = 0
+        # De-duplicate a legacy payload before adding pending ORM objects.
+        unique_videos = []
         seen_ids = set()
-        try:
-            for item in normalized:
-                if item["video_id"] in seen_ids or db.session.get(WatchLaterVideo, item["video_id"]) is not None:
-                    continue
+        for item in normalized:
+            if item["video_id"] not in seen_ids:
+                unique_videos.append(item)
                 seen_ids.add(item["video_id"])
+
+        inserted = 0
+        try:
+            for item in unique_videos:
+                if db.session.get(WatchLaterVideo, item["video_id"]) is not None:
+                    continue
                 db.session.add(WatchLaterVideo(**item))
                 inserted += 1
             db.session.commit()
         except IntegrityError:
             db.session.rollback()
-            for item in normalized:
+            for item in unique_videos:
                 if db.session.get(WatchLaterVideo, item["video_id"]) is None:
                     db.session.add(WatchLaterVideo(**item))
             db.session.commit()

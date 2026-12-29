@@ -20,6 +20,7 @@ from app.views.chatscope_collection_api import register_chatscope_collection_rou
 from app.views.picshelf_api import register_picshelf_routes
 from app.views.mahjong_api import register_mahjong_routes
 from app.views.shogi_api import register_shogi_routes
+from app.views.watch_later_api import register_watch_later_routes
 
 
 api_bp = Blueprint("api", __name__)
@@ -44,3 +45,4 @@ register_chatscope_collection_routes(api_bp)
 register_picshelf_routes(api_bp)
 register_mahjong_routes(api_bp)
 register_shogi_routes(api_bp)
+register_watch_later_routes(api_bp)

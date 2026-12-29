@@ -315,3 +315,26 @@ class MediaPlaylistItem(db.Model):
     media_type = db.Column(db.String(20), nullable=False)
     position = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))
+
+
+class WatchLaterVideo(db.Model):
+    """V-Portal / DataManager shared YouTube watch-later entry."""
+
+    __tablename__ = "watch_later_videos"
+
+    video_id = db.Column(db.String(32), primary_key=True)
+    title = db.Column(db.Text, nullable=False, default="タイトル不明")
+    channel_name = db.Column(db.String(255), nullable=False, default="")
+    thumbnail_url = db.Column(db.Text, nullable=False, default="")
+    video_url = db.Column(db.Text, nullable=False, default="")
+    added_at = db.Column(db.String(40), nullable=False)
+
+    def to_dict(self):
+        return {
+            "videoId": self.video_id,
+            "title": self.title,
+            "channelName": self.channel_name,
+            "thumbnailUrl": self.thumbnail_url,
+            "videoUrl": self.video_url,
+            "addedAt": self.added_at,
+        }

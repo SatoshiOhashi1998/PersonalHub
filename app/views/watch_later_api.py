@@ -50,10 +50,12 @@ def register_watch_later_routes(api_bp):
             return error("Every video must have a valid videoId (maximum 32 characters)", 400)
 
         inserted = 0
+        seen_ids = set()
         try:
             for item in normalized:
-                if db.session.get(WatchLaterVideo, item["video_id"]) is not None:
+                if item["video_id"] in seen_ids or db.session.get(WatchLaterVideo, item["video_id"]) is not None:
                     continue
+                seen_ids.add(item["video_id"])
                 db.session.add(WatchLaterVideo(**item))
                 inserted += 1
             db.session.commit()

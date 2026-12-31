@@ -106,6 +106,7 @@ class GamePlacedBuilding(db.Model):
     grid_y = db.Column(db.Integer, nullable=False)
     level = db.Column(db.Integer, nullable=False, default=1)
     rotation = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))
     building = db.relationship("GameBuilding")
 
 

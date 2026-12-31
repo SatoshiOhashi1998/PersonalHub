@@ -343,3 +343,20 @@ def test_level_gated_building_unlocks_and_produces_resources(client, app):
         for item in collected.get_json()["data"]["resources"]
     }
     assert resources["wood"] == 81
+
+
+def test_youtube_tag_reward_rejects_per_unit_calculation(client):
+    response = client.put(
+        "/api/my-progress/game/reward-settings",
+        json={"rules": [{
+            "source_type": "youtube_tag",
+            "source_key": "study",
+            "resource_code": "wood",
+            "amount": 2,
+            "calculation": "per_unit",
+            "unit_size": 5,
+            "enabled": True,
+        }]},
+    )
+    assert response.status_code == 400
+    assert "固定報酬のみ" in response.get_json()["error"]

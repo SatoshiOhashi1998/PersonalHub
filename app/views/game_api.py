@@ -345,15 +345,18 @@ def register_game_routes(api_bp):
                     GameRewardRuleSet.version.desc()
                 ).first()
                 habits = Habit.query.order_by(Habit.name).all()
+                youtube_tags_warning = None
                 try:
                     from myutils.youtube_api.youtube_db import YouTubeDB
                     youtube_tags = YouTubeDB().list_tags()
-                except Exception:
+                except Exception as exc:
                     youtube_tags = []
+                    youtube_tags_warning = f"YouTubeキャッシュを利用できません: {exc}"
                 return success({"version": ruleset.version if ruleset else 0,
                     "resources": [{"code": r.code, "name": r.name} for r in GameResource.query.filter_by(is_active=True).order_by(GameResource.sort_order).all()],
                     "habits": [{"id": h.id, "name": h.name, "active": h.is_active} for h in habits],
                     "youtube_tags": youtube_tags,
+                    "youtube_tags_warning": youtube_tags_warning,
                     "rules": [{"source_type": r.source_type, "source_key": r.source_key, "resource_code": r.resource.code, "amount": r.amount, "calculation": r.calculation, "unit_size": r.unit_size, "enabled": r.enabled} for r in GameRewardRule.query.filter_by(rule_set_id=ruleset.id).all()] if ruleset else []})
             payload = request.get_json(silent=True) or {}
             entries = payload.get("rules")

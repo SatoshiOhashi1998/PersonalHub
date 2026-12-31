@@ -132,3 +132,38 @@ def test_building_upgrade_consumes_resources_and_caps_at_level_five(client, app)
         assert placed.level == 2
         transactions = GameResourceTransaction.query.filter_by(transaction_type="building_upgrade").all()
         assert sorted(item.amount for item in transactions) == [-15, -8, -3]
+
+
+def test_building_production_is_applied_once_per_day_and_scales_with_level(client, app):
+    state = client.get("/api/my-progress/game").get_json()["data"]
+    center = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
+    for code, amount in (("wood", 100), ("stone", 100), ("knowledge", 100)):
+        assert client.post(
+            "/api/my-progress/game/debug/resources",
+            json={"resource_code": code, "amount": amount},
+        ).status_code == 200
+
+    built = client.post(
+        "/api/my-progress/game/build",
+        json={"building_code": "farm", "plot_id": center["id"]},
+    )
+    assert built.status_code == 200
+    placed_id = built.get_json()["data"]["placed_building_id"]
+    assert client.post(
+        "/api/my-progress/game/upgrade",
+        json={"placed_building_id": placed_id},
+    ).status_code == 200
+
+    first = client.post("/api/my-progress/game/collect")
+    assert first.status_code == 200
+    assert first.get_json()["data"]["produced_buildings"] == 1
+    second = client.post("/api/my-progress/game/collect")
+    assert second.status_code == 200
+    assert second.get_json()["data"]["produced_buildings"] == 0
+
+    with app.app_context():
+        food = GameResourceTransaction.query.filter_by(
+            transaction_type="building_production"
+        ).all()
+        assert len(food) == 1
+        assert food[0].amount == 4

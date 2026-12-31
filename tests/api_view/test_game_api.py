@@ -6,6 +6,7 @@ from sqlalchemy import inspect
 from app import create_app
 from app.game_models import (
     GamePlacedBuilding,
+    GamePlayer,
     GameResourceTransaction,
     GameRewardEvent,
     GameRewardRuleSet,
@@ -292,3 +293,47 @@ def test_watched_youtube_channel_tags_grant_configured_rewards_once(
             source_type="youtube_tag"
         ).all()
         assert len(events) == 2
+
+
+def test_level_gated_building_unlocks_and_produces_resources(client, app):
+    state = client.get("/api/my-progress/game").get_json()["data"]
+    workshop = next(item for item in state["buildings"] if item["code"] == "workshop")
+    assert workshop["required_level"] == 2
+    assert workshop["unlocked"] is False
+    center = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
+
+    for code, amount in (("wood", 100), ("stone", 100), ("knowledge", 100)):
+        assert client.post(
+            "/api/my-progress/game/debug/resources",
+            json={"resource_code": code, "amount": amount},
+        ).status_code == 200
+
+    locked = client.post(
+        "/api/my-progress/game/build",
+        json={"building_code": "workshop", "plot_id": center["id"]},
+    )
+    assert locked.status_code == 400
+    assert "主人公Lv.2" in locked.get_json()["error"]
+
+    with app.app_context():
+        player = GamePlayer.query.one()
+        player.level = 2
+        db.session.commit()
+
+    refreshed = client.get("/api/my-progress/game").get_json()["data"]
+    workshop = next(item for item in refreshed["buildings"] if item["code"] == "workshop")
+    assert workshop["unlocked"] is True
+
+    built = client.post(
+        "/api/my-progress/game/build",
+        json={"building_code": "workshop", "plot_id": center["id"]},
+    )
+    assert built.status_code == 200
+
+    collected = client.post("/api/my-progress/game/collect")
+    assert collected.status_code == 200
+    resources = {
+        item["code"]: item["amount"]
+        for item in collected.get_json()["data"]["resources"]
+    }
+    assert resources["wood"] == 81

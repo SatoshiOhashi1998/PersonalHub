@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta
 import hashlib
 from uuid import uuid4
-from flask import request
+from flask import current_app, request
 from sqlalchemy import and_, or_
 from app.models import db, JST, Habit, HabitRecord, Comment
 from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
@@ -397,7 +397,9 @@ def register_game_routes(api_bp):
 
     @api_bp.route("/api/my-progress/game/debug/resources", methods=["POST"])
     def game_debug_add_resources():
-        """開発・デバッグ用に指定した資源を任意量追加する."""
+        """開発・テスト環境専用の資源追加API."""
+        if not current_app.testing and not current_app.config.get("GAME_DEBUG_TOOLS", False):
+            return error("デバッグ用APIは無効です。", 404)
         try:
             player = _init_game()
             payload = request.get_json(silent=True) or {}

@@ -32,6 +32,15 @@ BUILDING_REQUIRED_LEVELS = {
 XP_PER_HABIT_RECORD = 10
 XP_PER_YOUTUBE_TAG_EVENT = 5
 
+BUILDING_PRODUCTION = {
+    "house": ("coin", 1),
+    "farm": ("food", 2),
+    "library": ("knowledge", 1),
+    "workshop": ("wood", 1),
+    "market": ("coin", 2),
+    "observatory": ("knowledge", 2),
+}
+
 RESOURCE_DEFS = [
     ("wood", "木材", "建物の建設・強化", 10),
     ("stone", "石材", "道路や施設の建設", 20),
@@ -253,12 +262,8 @@ def register_game_routes(api_bp):
                     "unlocked": plot.is_unlocked, "can_unlock": can_unlock,
                     "unlock_cost": land_cost if can_unlock else None})
             production = {
-                "house": {"resource_code": "coin", "amount_per_level": 1},
-                "farm": {"resource_code": "food", "amount_per_level": 2},
-                "library": {"resource_code": "knowledge", "amount_per_level": 1},
-                "workshop": {"resource_code": "wood", "amount_per_level": 1},
-                "market": {"resource_code": "coin", "amount_per_level": 2},
-                "observatory": {"resource_code": "knowledge", "amount_per_level": 2},
+                code: {"resource_code": resource_code, "amount_per_level": amount}
+                for code, (resource_code, amount) in BUILDING_PRODUCTION.items()
             }
             buildings = [{
                 "id": b.id, "code": b.code, "name": b.name, "category": b.category,
@@ -404,14 +409,7 @@ def register_game_routes(api_bp):
                 player.level += 1
                 level_ups += 1
             # 建物は1日1回、レベルに応じた資源を生産する。
-            production = {
-                "house": ("coin", 1),
-                "farm": ("food", 2),
-                "library": ("knowledge", 1),
-                "workshop": ("wood", 1),
-                "market": ("coin", 2),
-                "observatory": ("knowledge", 2),
-            }
+            production = BUILDING_PRODUCTION
             produced_buildings = 0
             today_key = _today().isoformat()
             for placed in GamePlacedBuilding.query.filter_by(player_id=player.id).all():

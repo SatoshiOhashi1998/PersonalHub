@@ -1,9 +1,10 @@
 """API for the MyProgress activity-driven town game."""
 from datetime import date, datetime, timedelta
+import hashlib
 from uuid import uuid4
 from flask import request
 from sqlalchemy import and_, or_
-from app.models import db, JST, Habit, HabitRecord
+from app.models import db, JST, Habit, HabitRecord, Comment
 from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
     GameRewardRule, GameRewardEvent, GameRewardEventItem, GameResourceTransaction,
     GamePlot, GameBuilding, GamePlacedBuilding)
@@ -16,6 +17,7 @@ BUILD_COSTS = {
 }
 
 XP_PER_HABIT_RECORD = 10
+XP_PER_YOUTUBE_TAG_EVENT = 5
 
 RESOURCE_DEFS = [
     ("wood", "木材", "建物の建設・強化", 10),
@@ -83,6 +85,88 @@ def _apply(player, source_type, source_key, activity_date, source_keys, value):
         balance.amount += amount
         db.session.add(GameResourceTransaction(player_id=player.id, resource_id=resource_id, amount=amount, transaction_type="activity_reward", reference_key=f"event:{event.id}:{resource_id}"))
     return True
+
+
+def _collect_youtube_tag_rewards(player):
+    """視聴日コメントとチャンネルタグを照合してYouTube報酬を処理する。"""
+    has_rules = GameRewardRule.query.filter_by(
+        source_type="youtube_tag", enabled=True
+    ).first()
+    if has_rules is None:
+        return 0, None
+
+    try:
+        from myutils.youtube_api.youtube_db import YouTubeDB
+        cache_db = YouTubeDB()
+    except Exception as exc:
+        return 0, f"YouTubeキャッシュを利用できません: {exc}"
+
+    comments = Comment.query.filter_by(media_type="youtube").filter(
+        Comment.content.like("視聴日:%")
+    ).order_by(Comment.id).all()
+    processed = 0
+    video_cache = {}
+    channel_tag_cache = {}
+
+    for comment in comments:
+        try:
+            activity_date = date.fromisoformat(
+                comment.content.partition(":")[2].strip()
+            )
+        except (TypeError, ValueError):
+            continue
+
+        ruleset = _rule_set(activity_date)
+        if ruleset is None:
+            continue
+        enabled_tags = {
+            row[0] for row in db.session.query(GameRewardRule.source_key).filter_by(
+                rule_set_id=ruleset.id,
+                source_type="youtube_tag",
+                enabled=True,
+            ).distinct().all()
+        }
+        if not enabled_tags:
+            continue
+
+        if comment.video_id not in video_cache:
+            try:
+                video_cache[comment.video_id] = cache_db.get_video_details_by_id(
+                    comment.video_id
+                )
+            except Exception:
+                video_cache[comment.video_id] = None
+        video = video_cache[comment.video_id]
+        if not video or not video.get("channel_id"):
+            continue
+
+        channel_id = video["channel_id"]
+        if channel_id not in channel_tag_cache:
+            try:
+                channel_tag_cache[channel_id] = cache_db.get_channel_tags(channel_id)
+            except Exception:
+                channel_tag_cache[channel_id] = []
+        tags = channel_tag_cache[channel_id]
+        if not isinstance(tags, list):
+            continue
+
+        for tag in sorted({
+            value.strip() for value in tags
+            if isinstance(value, str) and value.strip() in enabled_tags
+        }):
+            identity = f"{comment.video_id}\\0{activity_date.isoformat()}\\0{tag}"
+            source_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+            if _apply(
+                player,
+                "youtube_tag",
+                source_key,
+                activity_date,
+                [tag],
+                1,
+            ):
+                processed += 1
+
+    return processed, None
 
 def _is_adjacent_to_unlocked(player_id, plot):
     return GamePlot.query.filter_by(player_id=player_id, is_unlocked=True).filter(
@@ -177,9 +261,15 @@ def register_game_routes(api_bp):
                     GameRewardRuleSet.version.desc()
                 ).first()
                 habits = Habit.query.order_by(Habit.name).all()
+                try:
+                    from myutils.youtube_api.youtube_db import YouTubeDB
+                    youtube_tags = YouTubeDB().list_tags()
+                except Exception:
+                    youtube_tags = []
                 return success({"version": ruleset.version if ruleset else 0,
                     "resources": [{"code": r.code, "name": r.name} for r in GameResource.query.filter_by(is_active=True).order_by(GameResource.sort_order).all()],
                     "habits": [{"id": h.id, "name": h.name, "active": h.is_active} for h in habits],
+                    "youtube_tags": youtube_tags,
                     "rules": [{"source_type": r.source_type, "source_key": r.source_key, "resource_code": r.resource.code, "amount": r.amount, "calculation": r.calculation, "unit_size": r.unit_size, "enabled": r.enabled} for r in GameRewardRule.query.filter_by(rule_set_id=ruleset.id).all()] if ruleset else []})
             payload = request.get_json(silent=True) or {}
             entries = payload.get("rules")
@@ -220,8 +310,12 @@ def register_game_routes(api_bp):
                 value = value or 0
                 if value > 0 and _apply(player, "habit", str(record.id), record.record_date, [str(record.habit_id)], value):
                     processed += 1
-            # 新しく処理した習慣記録だけに経験値を付与する。再実行時の二重付与を防ぐ。
-            xp_gained = processed * XP_PER_HABIT_RECORD
+            youtube_processed, youtube_warning = _collect_youtube_tag_rewards(player)
+            # 新しく処理した活動だけに経験値を付与する。再実行時の二重付与を防ぐ。
+            xp_gained = (
+                processed * XP_PER_HABIT_RECORD
+                + youtube_processed * XP_PER_YOUTUBE_TAG_EVENT
+            )
             player.experience += xp_gained
             level_ups = 0
             while player.experience >= player.level * 100:
@@ -257,7 +351,10 @@ def register_game_routes(api_bp):
                 ))
                 produced_buildings += 1
             db.session.commit()
-            return success({"processed_habit_records": processed, "produced_buildings": produced_buildings,
+            return success({"processed_habit_records": processed,
+                "processed_youtube_tag_events": youtube_processed,
+                "youtube_tag_warning": youtube_warning,
+                "produced_buildings": produced_buildings,
                 "xp_gained": xp_gained, "level_ups": level_ups,
                 "player": {"level": player.level, "experience": player.experience,
                     "xp_to_next_level": player.level * 100},

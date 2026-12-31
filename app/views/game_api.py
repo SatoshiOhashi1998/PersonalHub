@@ -1,5 +1,5 @@
 """API for the MyProgress activity-driven town game."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from flask import request
 from app.models import db, JST, Habit, HabitRecord
 from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
@@ -48,7 +48,9 @@ def _init_game():
     return player
 
 def _rule_set(activity_date):
-    return GameRewardRuleSet.query.filter(GameRewardRuleSet.effective_from <= activity_date).order_by(GameRewardRuleSet.effective_from.desc(), GameRewardRuleSet.version.desc()).first()
+    # デバッグ期間中は、活動日を問わず保存済みの最新ルールを適用する。
+    # 既に報酬イベント化された記録は_apply内の重複チェックで再付与しない。
+    return GameRewardRuleSet.query.order_by(GameRewardRuleSet.version.desc()).first()
 
 def _apply(player, source_type, source_key, activity_date, source_keys, value):
     ruleset = _rule_set(activity_date)
@@ -108,7 +110,7 @@ def register_game_routes(api_bp):
             if not isinstance(entries, list):
                 return error("rulesは配列で指定してください。", 400)
             current = GameRewardRuleSet.query.order_by(GameRewardRuleSet.version.desc()).first()
-            effective = _today() + timedelta(days=1)
+            effective = date.min
             new_set = GameRewardRuleSet(version=(current.version + 1 if current else 1), effective_from=effective)
             db.session.add(new_set)
             db.session.flush()
@@ -124,7 +126,7 @@ def register_game_routes(api_bp):
                     raise ValueError("報酬量・計算方式・単位が不正です。")
                 db.session.add(GameRewardRule(rule_set_id=new_set.id, source_type=source_type, source_key=source_key, resource_id=resource.id, amount=amount, calculation=calc, unit_size=unit, enabled=item.get("enabled") is True))
             db.session.commit()
-            return success({"version": new_set.version, "effective_from": effective.isoformat()}, "報酬設定を保存しました。翌日から有効です。")
+            return success({"version": new_set.version, "effective_from": effective.isoformat()}, "報酬設定を保存しました。全期間の未処理記録に適用されます。")
         except (TypeError, ValueError) as exc:
             db.session.rollback()
             return error(str(exc), 400)

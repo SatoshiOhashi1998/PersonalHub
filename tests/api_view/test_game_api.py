@@ -8,7 +8,7 @@ from app.game_models import (
     GamePlacedBuilding,
     GameResourceTransaction,
 )
-from app.models import db, Habit, HabitRecord, JST
+from app.models import db, Habit, HabitRecord, JST, Comment
 
 
 def test_game_build_records_timestamp_and_resource_ledger(client, app):
@@ -204,3 +204,89 @@ def test_activity_records_grant_experience_and_level_up_only_once(client, app):
     assert repeated["level_ups"] == 0
     assert repeated["player"]["level"] == 2
     assert repeated["player"]["experience"] == 10
+
+
+def test_watched_youtube_channel_tags_grant_configured_rewards_once(
+    client, app, monkeypatch
+):
+    state = client.get("/api/my-progress/game").get_json()["data"]
+    today = datetime.now(JST).date()
+
+    saved = client.put(
+        "/api/my-progress/game/reward-settings",
+        json={"rules": [
+            {
+                "source_type": "youtube_tag",
+                "source_key": "study",
+                "resource_code": "wood",
+                "amount": 2,
+                "calculation": "fixed",
+                "unit_size": 1,
+                "enabled": True,
+            },
+            {
+                "source_type": "youtube_tag",
+                "source_key": "science",
+                "resource_code": "knowledge",
+                "amount": 3,
+                "calculation": "fixed",
+                "unit_size": 1,
+                "enabled": True,
+            },
+        ]},
+    )
+    assert saved.status_code == 200
+
+    with app.app_context():
+        ruleset = GameRewardRuleSet.query.order_by(
+            GameRewardRuleSet.version.desc()
+        ).first()
+        ruleset.effective_from = today
+        db.session.add(Comment(
+            video_id="abcdefghijk",
+            media_type="youtube",
+            content=f"視聴日: {today.isoformat()}",
+        ))
+        db.session.commit()
+
+    class FakeYouTubeDB:
+        def __init__(self):
+            pass
+
+        def get_video_details_by_id(self, video_id):
+            assert video_id == "abcdefghijk"
+            return {"video_id": video_id, "channel_id": "UC-test-channel"}
+
+        def get_channel_tags(self, channel_id):
+            assert channel_id == "UC-test-channel"
+            return ["study", "science", "not-configured"]
+
+        def list_tags(self):
+            return ["study", "science", "not-configured"]
+
+    monkeypatch.setattr(
+        "myutils.youtube_api.youtube_db.YouTubeDB",
+        FakeYouTubeDB,
+    )
+
+    first = client.post("/api/my-progress/game/collect")
+    assert first.status_code == 200
+    result = first.get_json()["data"]
+    assert result["processed_youtube_tag_events"] == 2
+    assert result["xp_gained"] == 10
+
+    resources = {item["code"]: item["amount"] for item in result["resources"]}
+    assert resources["wood"] == 2
+    assert resources["knowledge"] == 3
+
+    second = client.post("/api/my-progress/game/collect")
+    assert second.status_code == 200
+    repeated = second.get_json()["data"]
+    assert repeated["processed_youtube_tag_events"] == 0
+    assert repeated["xp_gained"] == 0
+
+    with app.app_context():
+        events = GameRewardEvent.query.filter_by(
+            source_type="youtube_tag"
+        ).all()
+        assert len(events) == 2

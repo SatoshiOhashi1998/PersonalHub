@@ -267,8 +267,27 @@ def register_game_routes(api_bp):
                 "x": b.grid_x, "y": b.grid_y, "level": b.level, "max_level": 5,
                 "upgrade_cost": _upgrade_cost(b.level) if b.level < 5 else None}
                 for b in GamePlacedBuilding.query.filter_by(player_id=player.id).all()]
+            transaction_rows = db.session.query(
+                GameResourceTransaction, GameResource
+            ).join(
+                GameResource, GameResource.id == GameResourceTransaction.resource_id
+            ).filter(
+                GameResourceTransaction.player_id == player.id
+            ).order_by(
+                GameResourceTransaction.created_at.desc(),
+                GameResourceTransaction.id.desc(),
+            ).limit(20).all()
+            transactions = [{
+                "id": transaction.id,
+                "resource_code": resource.code,
+                "resource_name": resource.name,
+                "amount": transaction.amount,
+                "transaction_type": transaction.transaction_type,
+                "created_at": transaction.created_at.isoformat() if transaction.created_at else None,
+            } for transaction, resource in transaction_rows]
             return success({"player": {"id": player.id, "name": player.name, "level": player.level, "experience": player.experience, "xp_to_next_level": player.level * 100},
-                "resources": resources, "plots": plots, "buildings": buildings, "placed_buildings": placed})
+                "resources": resources, "plots": plots, "buildings": buildings,
+                "placed_buildings": placed, "transactions": transactions})
         except Exception as exc:
             db.session.rollback()
             return error(f"ゲームデータの取得に失敗しました: {exc}", 500)

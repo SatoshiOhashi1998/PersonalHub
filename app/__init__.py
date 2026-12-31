@@ -128,6 +128,11 @@ def create_app(test_config=None):
             "game_resource_transactions": {
                 "created_at": "ALTER TABLE game_resource_transactions ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",
             },
+            # 建築テーブルのcreated_atは旧モデルに定義がなく、
+            # 既存DBではNOT NULL列だけが残ってINSERTに失敗していた。
+            "game_placed_buildings": {
+                "created_at": "ALTER TABLE game_placed_buildings ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",
+            },
         }
         existing_tables = set(inspector.get_table_names())
         for table_name, migrations in timestamp_migrations.items():

@@ -10,11 +10,16 @@ be rewarded a second time.
 """
 import argparse
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Python executes scripts with the scripts/ directory as sys.path[0].
+# Add the repository root so the local app package can be imported.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import create_app
 from app.game_models import GamePlayerResource, GameResourceTransaction

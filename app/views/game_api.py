@@ -9,6 +9,12 @@ from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameR
     GamePlot, GameBuilding, GamePlacedBuilding)
 from app.utils.api_response import success, error
 
+BUILD_COSTS = {
+    "house": {"wood": 10, "stone": 5},
+    "farm": {"wood": 8, "stone": 2},
+    "library": {"wood": 12, "stone": 8, "knowledge": 5},
+}
+
 RESOURCE_DEFS = [
     ("wood", "木材", "建物の建設・強化", 10),
     ("stone", "石材", "道路や施設の建設", 20),
@@ -145,7 +151,8 @@ def register_game_routes(api_bp):
                 "farm": {"resource_code": "food", "amount_per_level": 2},
                 "library": {"resource_code": "knowledge", "amount_per_level": 1}}
             buildings = [{"id": b.id, "code": b.code, "name": b.name, "category": b.category,
-                "description": b.description, "production": production.get(b.code)}
+                "description": b.description, "cost": BUILD_COSTS.get(b.code, {}),
+                "production": production.get(b.code)}
                 for b in GameBuilding.query.filter_by(is_active=True).all()]
             placed = [{"id": b.id, "building_id": b.building_id, "code": b.building.code, "plot_id": b.plot_id,
                 "x": b.grid_x, "y": b.grid_y, "level": b.level, "max_level": 5,
@@ -337,8 +344,7 @@ def register_game_routes(api_bp):
             plot = GamePlot.query.filter_by(id=payload.get("plot_id"), player_id=player.id, is_unlocked=True).first()
             if not building or not plot or GamePlacedBuilding.query.filter_by(plot_id=plot.id).first():
                 return error("建物または建設場所が不正です。", 400)
-            costs = {"house": {"wood": 10, "stone": 5}, "farm": {"wood": 8, "stone": 2}, "library": {"wood": 12, "stone": 8, "knowledge": 5}}
-            cost = costs.get(building.code, {})
+            cost = BUILD_COSTS.get(building.code, {})
             balances = {b.resource.code: b for b in GamePlayerResource.query.filter_by(player_id=player.id).all()}
             if any(balances.get(code) is None or balances[code].amount < amount for code, amount in cost.items()):
                 return error("資源が足りません。活動記録から資源を集めてください。", 400)

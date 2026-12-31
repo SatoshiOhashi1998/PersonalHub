@@ -124,7 +124,7 @@ def _collect_youtube_tag_rewards(player):
         from myutils.youtube_api.youtube_db import YouTubeDB
         cache_db = YouTubeDB()
     except Exception as exc:
-        return 0, f"YouTubeキャッシュを利用できません: {exc}"
+        return 0, "YouTubeキャッシュを利用できません。YOUTUBE_DB_PATHとDBファイルを確認してください。"
 
     comments = Comment.query.filter_by(media_type="youtube").filter(
         Comment.content.like("視聴日:%")
@@ -351,7 +351,7 @@ def register_game_routes(api_bp):
                     youtube_tags = YouTubeDB().list_tags()
                 except Exception as exc:
                     youtube_tags = []
-                    youtube_tags_warning = f"YouTubeキャッシュを利用できません: {exc}"
+                    youtube_tags_warning = "YouTubeキャッシュを利用できません。YOUTUBE_DB_PATHとDBファイルを確認してください。"
                 return success({"version": ruleset.version if ruleset else 0,
                     "resources": [{"code": r.code, "name": r.name} for r in GameResource.query.filter_by(is_active=True).order_by(GameResource.sort_order).all()],
                     "habits": [{"id": h.id, "name": h.name, "active": h.is_active} for h in habits],

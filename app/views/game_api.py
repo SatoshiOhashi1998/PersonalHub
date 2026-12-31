@@ -141,7 +141,12 @@ def register_game_routes(api_bp):
                 plots.append({"id": plot.id, "x": plot.grid_x, "y": plot.grid_y,
                     "unlocked": plot.is_unlocked, "can_unlock": can_unlock,
                     "unlock_cost": land_cost if can_unlock else None})
-            buildings = [{"id": b.id, "code": b.code, "name": b.name, "category": b.category, "description": b.description} for b in GameBuilding.query.filter_by(is_active=True).all()]
+            production = {"house": {"resource_code": "coin", "amount_per_level": 1},
+                "farm": {"resource_code": "food", "amount_per_level": 2},
+                "library": {"resource_code": "knowledge", "amount_per_level": 1}}
+            buildings = [{"id": b.id, "code": b.code, "name": b.name, "category": b.category,
+                "description": b.description, "production": production.get(b.code)}
+                for b in GameBuilding.query.filter_by(is_active=True).all()]
             placed = [{"id": b.id, "building_id": b.building_id, "code": b.building.code, "plot_id": b.plot_id,
                 "x": b.grid_x, "y": b.grid_y, "level": b.level, "max_level": 5,
                 "upgrade_cost": _upgrade_cost(b.level) if b.level < 5 else None}
@@ -206,8 +211,39 @@ def register_game_routes(api_bp):
                 value = value or 0
                 if value > 0 and _apply(player, "habit", str(record.id), record.record_date, [str(record.habit_id)], value):
                     processed += 1
+            # 建物は1日1回、レベルに応じた資源を生産する。
+            production = {"house": ("coin", 1), "farm": ("food", 2), "library": ("knowledge", 1)}
+            produced_buildings = 0
+            today_key = _today().isoformat()
+            for placed in GamePlacedBuilding.query.filter_by(player_id=player.id).all():
+                effect = production.get(placed.building.code)
+                if not effect:
+                    continue
+                resource_code, base_amount = effect
+                resource = GameResource.query.filter_by(code=resource_code, is_active=True).first()
+                balance = GamePlayerResource.query.filter_by(
+                    player_id=player.id, resource_id=resource.id
+                ).first() if resource else None
+                if resource is None or balance is None:
+                    continue
+                reference_key = f"building-production:{placed.id}:{today_key}"
+                if GameResourceTransaction.query.filter_by(reference_key=reference_key).first():
+                    continue
+                amount = base_amount * placed.level
+                balance.amount += amount
+                db.session.add(GameResourceTransaction(
+                    player_id=player.id,
+                    resource_id=resource.id,
+                    amount=amount,
+                    transaction_type="building_production",
+                    reference_key=reference_key,
+                ))
+                produced_buildings += 1
             db.session.commit()
-            return success({"processed_habit_records": processed, "resources": [{"code": b.resource.code, "name": b.resource.name, "amount": b.amount} for b in GamePlayerResource.query.filter_by(player_id=player.id).all()]}, "習慣記録の報酬を反映しました。")
+            return success({"processed_habit_records": processed, "produced_buildings": produced_buildings,
+                "resources": [{"code": b.resource.code, "name": b.resource.name, "amount": b.amount}
+                    for b in GamePlayerResource.query.filter_by(player_id=player.id).all()]},
+                "習慣記録の報酬と建物の生産を反映しました。")
         except Exception as exc:
             db.session.rollback()
             return error(f"報酬の反映に失敗しました: {exc}", 500)

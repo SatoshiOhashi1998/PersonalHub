@@ -37,6 +37,7 @@ class GameRewardRuleSet(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     version = db.Column(db.Integer, nullable=False, unique=True)
     effective_from = db.Column(db.Date, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))
 
 
 class GameRewardRule(db.Model):

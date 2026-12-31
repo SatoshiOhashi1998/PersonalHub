@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime
 
 from sqlalchemy import inspect
 
@@ -7,7 +8,7 @@ from app.game_models import (
     GamePlacedBuilding,
     GameResourceTransaction,
 )
-from app.models import db
+from app.models import db, Habit, HabitRecord, JST
 
 
 def test_game_build_records_timestamp_and_resource_ledger(client, app):
@@ -167,3 +168,39 @@ def test_building_production_is_applied_once_per_day_and_scales_with_level(clien
         ).all()
         assert len(food) == 1
         assert food[0].amount == 4
+
+
+
+def test_activity_records_grant_experience_and_level_up_only_once(client, app):
+    with app.app_context():
+        habit = Habit(name="経験値テスト")
+        db.session.add(habit)
+        db.session.flush()
+        today = datetime.now(JST).date()
+        for _ in range(11):
+            db.session.add(HabitRecord(
+                habit_id=habit.id,
+                record_date=today,
+                duration_minutes=5,
+                record_type="duration",
+            ))
+        db.session.commit()
+
+    first = client.post("/api/my-progress/game/collect")
+    assert first.status_code == 200
+    result = first.get_json()["data"]
+    assert result["processed_habit_records"] == 11
+    assert result["xp_gained"] == 110
+    assert result["level_ups"] == 1
+    assert result["player"]["level"] == 2
+    assert result["player"]["experience"] == 10
+    assert result["player"]["xp_to_next_level"] == 200
+
+    second = client.post("/api/my-progress/game/collect")
+    assert second.status_code == 200
+    repeated = second.get_json()["data"]
+    assert repeated["processed_habit_records"] == 0
+    assert repeated["xp_gained"] == 0
+    assert repeated["level_ups"] == 0
+    assert repeated["player"]["level"] == 2
+    assert repeated["player"]["experience"] == 10

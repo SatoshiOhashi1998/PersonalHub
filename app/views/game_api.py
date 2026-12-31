@@ -1,5 +1,5 @@
 """API for the MyProgress activity-driven town game."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from flask import request
 from app.models import db, JST, Habit, HabitRecord
 from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
@@ -48,9 +48,8 @@ def _init_game():
     return player
 
 def _rule_set(activity_date):
-    # デバッグ期間中は、活動日を問わず保存済みの最新ルールを適用する。
-    # 既に報酬イベント化された記録は_apply内の重複チェックで再付与しない。
-    return GameRewardRuleSet.query.order_by(GameRewardRuleSet.version.desc()).first()
+    # 活動日以前に有効化された最新のルールセットを適用する。
+    return GameRewardRuleSet.query.filter(GameRewardRuleSet.effective_from <= activity_date).order_by(GameRewardRuleSet.version.desc()).first()
 
 def _apply(player, source_type, source_key, activity_date, source_keys, value):
     ruleset = _rule_set(activity_date)
@@ -95,8 +94,7 @@ def register_game_routes(api_bp):
             _init_game()
             if request.method == "GET":
                 # 設定画面には適用済みの版ではなく、保存済みの最新バージョンを表示する。
-                # 報酬の反映処理(_apply)は活動日を基準に_effective_fromを判定するため、
-                # 翌日適用予定の設定を先に表示しても既存記録への適用時期は変わらない。
+                # 翌日以降に適用する最新の保存済み設定を表示する。
                 ruleset = GameRewardRuleSet.query.order_by(
                     GameRewardRuleSet.version.desc()
                 ).first()
@@ -110,7 +108,7 @@ def register_game_routes(api_bp):
             if not isinstance(entries, list):
                 return error("rulesは配列で指定してください。", 400)
             current = GameRewardRuleSet.query.order_by(GameRewardRuleSet.version.desc()).first()
-            effective = date.min
+            effective = _today() + timedelta(days=1)
             new_set = GameRewardRuleSet(version=(current.version + 1 if current else 1), effective_from=effective)
             db.session.add(new_set)
             db.session.flush()
@@ -126,7 +124,7 @@ def register_game_routes(api_bp):
                     raise ValueError("報酬量・計算方式・単位が不正です。")
                 db.session.add(GameRewardRule(rule_set_id=new_set.id, source_type=source_type, source_key=source_key, resource_id=resource.id, amount=amount, calculation=calc, unit_size=unit, enabled=item.get("enabled") is True))
             db.session.commit()
-            return success({"version": new_set.version, "effective_from": effective.isoformat()}, "報酬設定を保存しました。全期間の未処理記録に適用されます。")
+            return success({"version": new_set.version, "effective_from": effective.isoformat()}, "報酬設定を保存しました。翌日以降の活動記録に適用されます。")
         except (TypeError, ValueError) as exc:
             db.session.rollback()
             return error(str(exc), 400)
@@ -149,6 +147,32 @@ def register_game_routes(api_bp):
         except Exception as exc:
             db.session.rollback()
             return error(f"報酬の反映に失敗しました: {exc}", 500)
+
+    @api_bp.route("/api/my-progress/game/debug/resources", methods=["POST"])
+    def game_debug_add_resources():
+        """開発・デバッグ用に指定した資源を任意量追加する."""
+        try:
+            player = _init_game()
+            payload = request.get_json(silent=True) or {}
+            resource_code = payload.get("resource_code")
+            amount = payload.get("amount")
+            if not isinstance(resource_code, str):
+                return error("資源を指定してください。", 400)
+            if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1 or amount > 9007199254740991:
+                return error("追加量は1以上の安全な整数で指定してください。", 400)
+            resource = GameResource.query.filter_by(code=resource_code, is_active=True).first()
+            if resource is None:
+                return error("指定された資源が見つかりません。", 404)
+            balance = GamePlayerResource.query.filter_by(player_id=player.id, resource_id=resource.id).with_for_update().first()
+            if balance is None:
+                balance = GamePlayerResource(player_id=player.id, resource_id=resource.id, amount=0)
+                db.session.add(balance)
+            balance.amount += amount
+            db.session.commit()
+            return success({"resource_code": resource.code, "amount_added": amount, "total": balance.amount}, f"デバッグ用に{resource.name}を{amount:,}追加しました。")
+        except Exception as exc:
+            db.session.rollback()
+            return error(f"デバッグ用資源の追加に失敗しました: {exc}", 500)
 
     @api_bp.route("/api/my-progress/game/build", methods=["POST"])
     def game_build():

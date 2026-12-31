@@ -92,7 +92,12 @@ def register_game_routes(api_bp):
         try:
             _init_game()
             if request.method == "GET":
-                ruleset = _rule_set(_today())
+                # 設定画面には適用済みの版ではなく、保存済みの最新バージョンを表示する。
+                # 報酬の反映処理(_apply)は活動日を基準に_effective_fromを判定するため、
+                # 翌日適用予定の設定を先に表示しても既存記録への適用時期は変わらない。
+                ruleset = GameRewardRuleSet.query.order_by(
+                    GameRewardRuleSet.version.desc()
+                ).first()
                 habits = Habit.query.order_by(Habit.name).all()
                 return success({"version": ruleset.version if ruleset else 0,
                     "resources": [{"code": r.code, "name": r.name} for r in GameResource.query.filter_by(is_active=True).order_by(GameResource.sort_order).all()],

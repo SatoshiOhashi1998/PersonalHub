@@ -285,9 +285,42 @@ def register_game_routes(api_bp):
                 "transaction_type": transaction.transaction_type,
                 "created_at": transaction.created_at.isoformat() if transaction.created_at else None,
             } for transaction, resource in transaction_rows]
+            placed_codes = {building["code"] for building in placed}
+            milestones = [
+                {
+                    "code": "first_growth", "name": "はじめての成長",
+                    "description": "主人公をLv.2にする",
+                    "progress": min(player.level, 2), "target": 2,
+                    "unlocked": player.level >= 2,
+                },
+                {
+                    "code": "land_expansion", "name": "街の拡張",
+                    "description": "5区画を開拓する",
+                    "progress": min(unlocked_count, 5), "target": 5,
+                    "unlocked": unlocked_count >= 5,
+                },
+                {
+                    "code": "builder", "name": "街の建築家",
+                    "description": "建物を3棟建設する",
+                    "progress": min(len(placed), 3), "target": 3,
+                    "unlocked": len(placed) >= 3,
+                },
+                {
+                    "code": "market", "name": "商業の発展",
+                    "description": "市場を建設する（主人公Lv.3で解放）",
+                    "progress": 1 if "market" in placed_codes else 0, "target": 1,
+                    "unlocked": "market" in placed_codes,
+                },
+                {
+                    "code": "observatory", "name": "星空の研究者",
+                    "description": "天文台を建設する（主人公Lv.5で解放）",
+                    "progress": 1 if "observatory" in placed_codes else 0, "target": 1,
+                    "unlocked": "observatory" in placed_codes,
+                },
+            ]
             return success({"player": {"id": player.id, "name": player.name, "level": player.level, "experience": player.experience, "xp_to_next_level": player.level * 100},
                 "resources": resources, "plots": plots, "buildings": buildings,
-                "placed_buildings": placed, "transactions": transactions})
+                "placed_buildings": placed, "transactions": transactions, "milestones": milestones})
         except Exception as exc:
             db.session.rollback()
             return error(f"ゲームデータの取得に失敗しました: {exc}", 500)

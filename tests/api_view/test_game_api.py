@@ -8,10 +8,25 @@ from app.game_models import (
     GamePlacedBuilding,
     GamePlayer,
     GameResourceTransaction,
+    GameResource,
+    GamePlayerResource,
     GameRewardEvent,
     GameRewardRuleSet,
 )
 from app.models import db, Habit, HabitRecord, JST, Comment
+
+
+def _grant_resources(app, amounts):
+    """Seed balances directly; production API intentionally has no debug grant route."""
+    with app.app_context():
+        player = GamePlayer.query.one()
+        for code, amount in amounts.items():
+            resource = GameResource.query.filter_by(code=code).one()
+            balance = GamePlayerResource.query.filter_by(
+                player_id=player.id, resource_id=resource.id
+            ).one()
+            balance.amount += amount
+        db.session.commit()
 
 
 def test_game_build_records_timestamp_and_resource_ledger(client, app):
@@ -20,12 +35,7 @@ def test_game_build_records_timestamp_and_resource_ledger(client, app):
     state = state_response.get_json()["data"]
     center_plot = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
 
-    for code, amount in (("wood", 100), ("stone", 100)):
-        response = client.post(
-            "/api/my-progress/game/debug/resources",
-            json={"resource_code": code, "amount": amount},
-        )
-        assert response.status_code == 200
+    _grant_resources(app, {"wood": 100, "stone": 100})
 
     response = client.post(
         "/api/my-progress/game/build",
@@ -41,11 +51,6 @@ def test_game_build_records_timestamp_and_resource_ledger(client, app):
         ).order_by(GameResourceTransaction.amount).all()
         assert len(costs) == 2
         assert sorted(item.amount for item in costs) == [-10, -5]
-        grants = GameResourceTransaction.query.filter_by(
-            transaction_type="debug_grant"
-        ).all()
-        assert len(grants) == 2
-        assert all(item.amount == 100 for item in grants)
 
 
 def test_legacy_placed_buildings_table_gets_created_at_migration(tmp_path):
@@ -90,11 +95,7 @@ def test_land_expansion_requires_adjacent_plot_and_records_cost(client, app):
     denied = client.post("/api/my-progress/game/expand", json={"plot_id": distant["id"]})
     assert denied.status_code == 400
 
-    for code, amount in (("wood", 20), ("stone", 10)):
-        assert client.post(
-            "/api/my-progress/game/debug/resources",
-            json={"resource_code": code, "amount": amount},
-        ).status_code == 200
+    _grant_resources(app, {"wood": 20, "stone": 10})
 
     expanded = client.post("/api/my-progress/game/expand", json={"plot_id": adjacent["id"]})
     assert expanded.status_code == 200
@@ -111,11 +112,7 @@ def test_building_upgrade_consumes_resources_and_caps_at_level_five(client, app)
     state = client.get("/api/my-progress/game").get_json()["data"]
     center = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
 
-    for code, amount in (("wood", 100), ("stone", 100), ("knowledge", 100)):
-        assert client.post(
-            "/api/my-progress/game/debug/resources",
-            json={"resource_code": code, "amount": amount},
-        ).status_code == 200
+    _grant_resources(app, {"wood": 100, "stone": 100, "knowledge": 100})
 
     built = client.post(
         "/api/my-progress/game/build",
@@ -141,11 +138,7 @@ def test_building_upgrade_consumes_resources_and_caps_at_level_five(client, app)
 def test_building_production_is_applied_once_per_day_and_scales_with_level(client, app):
     state = client.get("/api/my-progress/game").get_json()["data"]
     center = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
-    for code, amount in (("wood", 100), ("stone", 100), ("knowledge", 100)):
-        assert client.post(
-            "/api/my-progress/game/debug/resources",
-            json={"resource_code": code, "amount": amount},
-        ).status_code == 200
+    _grant_resources(app, {"wood": 100, "stone": 100, "knowledge": 100})
 
     built = client.post(
         "/api/my-progress/game/build",
@@ -308,11 +301,7 @@ def test_level_gated_building_unlocks_and_produces_resources(client, app):
     assert workshop["unlocked"] is False
     center = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
 
-    for code, amount in (("wood", 100), ("stone", 100), ("knowledge", 100)):
-        assert client.post(
-            "/api/my-progress/game/debug/resources",
-            json={"resource_code": code, "amount": amount},
-        ).status_code == 200
+    _grant_resources(app, {"wood": 100, "stone": 100, "knowledge": 100})
 
     locked = client.post(
         "/api/my-progress/game/build",

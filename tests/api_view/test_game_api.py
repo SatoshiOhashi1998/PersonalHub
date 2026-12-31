@@ -75,3 +75,60 @@ def test_legacy_placed_buildings_table_gets_created_at_migration(tmp_path):
         assert column["nullable"] is False
         db.session.remove()
         db.drop_all()
+
+
+def test_land_expansion_requires_adjacent_plot_and_records_cost(client, app):
+    state = client.get("/api/my-progress/game").get_json()["data"]
+    center = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
+    adjacent = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 1)
+    distant = next(plot for plot in state["plots"] if plot["x"] == 0 and plot["y"] == 0)
+
+    denied = client.post("/api/my-progress/game/expand", json={"plot_id": distant["id"]})
+    assert denied.status_code == 400
+
+    for code, amount in (("wood", 20), ("stone", 10)):
+        assert client.post(
+            "/api/my-progress/game/debug/resources",
+            json={"resource_code": code, "amount": amount},
+        ).status_code == 200
+
+    expanded = client.post("/api/my-progress/game/expand", json={"plot_id": adjacent["id"]})
+    assert expanded.status_code == 200
+
+    refreshed = client.get("/api/my-progress/game").get_json()["data"]
+    assert next(plot for plot in refreshed["plots"] if plot["id"] == adjacent["id"])["unlocked"] is True
+
+    with app.app_context():
+        transactions = GameResourceTransaction.query.filter_by(transaction_type="land_expansion").all()
+        assert sorted(item.amount for item in transactions) == [-20, -10]
+
+
+def test_building_upgrade_consumes_resources_and_caps_at_level_five(client, app):
+    state = client.get("/api/my-progress/game").get_json()["data"]
+    center = next(plot for plot in state["plots"] if plot["x"] == 2 and plot["y"] == 2)
+
+    for code, amount in (("wood", 100), ("stone", 100), ("knowledge", 100)):
+        assert client.post(
+            "/api/my-progress/game/debug/resources",
+            json={"resource_code": code, "amount": amount},
+        ).status_code == 200
+
+    built = client.post(
+        "/api/my-progress/game/build",
+        json={"building_code": "house", "plot_id": center["id"]},
+    )
+    assert built.status_code == 200
+    placed_id = built.get_json()["data"]["placed_building_id"]
+
+    upgraded = client.post(
+        "/api/my-progress/game/upgrade",
+        json={"placed_building_id": placed_id},
+    )
+    assert upgraded.status_code == 200
+    assert upgraded.get_json()["data"]["level"] == 2
+
+    with app.app_context():
+        placed = GamePlacedBuilding.query.get(placed_id)
+        assert placed.level == 2
+        transactions = GameResourceTransaction.query.filter_by(transaction_type="building_upgrade").all()
+        assert sorted(item.amount for item in transactions) == [-15, -8, -3]

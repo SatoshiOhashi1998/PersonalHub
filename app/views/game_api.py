@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta
 from uuid import uuid4
 from flask import request
+from sqlalchemy import and_, or_
 from app.models import db, JST, Habit, HabitRecord
 from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
     GameRewardRule, GameRewardEvent, GameRewardEventItem, GameResourceTransaction,
@@ -77,11 +78,11 @@ def _apply(player, source_type, source_key, activity_date, source_keys, value):
 
 def _is_adjacent_to_unlocked(player_id, plot):
     return GamePlot.query.filter_by(player_id=player_id, is_unlocked=True).filter(
-        db.or_(
-            db.and_(GamePlot.grid_x == plot.grid_x - 1, GamePlot.grid_y == plot.grid_y),
-            db.and_(GamePlot.grid_x == plot.grid_x + 1, GamePlot.grid_y == plot.grid_y),
-            db.and_(GamePlot.grid_x == plot.grid_x, GamePlot.grid_y == plot.grid_y - 1),
-            db.and_(GamePlot.grid_x == plot.grid_x, GamePlot.grid_y == plot.grid_y + 1),
+        or_(
+            and_(GamePlot.grid_x == plot.grid_x - 1, GamePlot.grid_y == plot.grid_y),
+            and_(GamePlot.grid_x == plot.grid_x + 1, GamePlot.grid_y == plot.grid_y),
+            and_(GamePlot.grid_x == plot.grid_x, GamePlot.grid_y == plot.grid_y - 1),
+            and_(GamePlot.grid_x == plot.grid_x, GamePlot.grid_y == plot.grid_y + 1),
         )
     ).first() is not None
 
@@ -127,12 +128,19 @@ def register_game_routes(api_bp):
             player = _init_game()
             resources = [{"code": b.resource.code, "name": b.resource.name, "amount": b.amount} for b in GamePlayerResource.query.filter_by(player_id=player.id).all()]
             all_plots = GamePlot.query.filter_by(player_id=player.id).order_by(GamePlot.grid_y, GamePlot.grid_x).all()
-            unlocked_count = sum(1 for plot in all_plots if plot.is_unlocked)
+            unlocked_coords = {(plot.grid_x, plot.grid_y) for plot in all_plots if plot.is_unlocked}
+            unlocked_count = len(unlocked_coords)
             land_cost = _land_cost(unlocked_count)
-            plots = [{"id": p.id, "x": p.grid_x, "y": p.grid_y, "unlocked": p.is_unlocked,
-                "can_unlock": (not p.is_unlocked and _is_adjacent_to_unlocked(player.id, p)),
-                "unlock_cost": land_cost if not p.is_unlocked and _is_adjacent_to_unlocked(player.id, p) else None}
-                for p in all_plots]
+            plots = []
+            for plot in all_plots:
+                adjacent = any(
+                    (plot.grid_x + dx, plot.grid_y + dy) in unlocked_coords
+                    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                )
+                can_unlock = not plot.is_unlocked and adjacent
+                plots.append({"id": plot.id, "x": plot.grid_x, "y": plot.grid_y,
+                    "unlocked": plot.is_unlocked, "can_unlock": can_unlock,
+                    "unlock_cost": land_cost if can_unlock else None})
             buildings = [{"id": b.id, "code": b.code, "name": b.name, "category": b.category, "description": b.description} for b in GameBuilding.query.filter_by(is_active=True).all()]
             placed = [{"id": b.id, "building_id": b.building_id, "code": b.building.code, "plot_id": b.plot_id,
                 "x": b.grid_x, "y": b.grid_y, "level": b.level, "max_level": 5,

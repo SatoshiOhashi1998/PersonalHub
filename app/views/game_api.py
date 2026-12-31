@@ -15,6 +15,8 @@ BUILD_COSTS = {
     "library": {"wood": 12, "stone": 8, "knowledge": 5},
 }
 
+XP_PER_HABIT_RECORD = 10
+
 RESOURCE_DEFS = [
     ("wood", "木材", "建物の建設・強化", 10),
     ("stone", "石材", "道路や施設の建設", 20),
@@ -158,7 +160,7 @@ def register_game_routes(api_bp):
                 "x": b.grid_x, "y": b.grid_y, "level": b.level, "max_level": 5,
                 "upgrade_cost": _upgrade_cost(b.level) if b.level < 5 else None}
                 for b in GamePlacedBuilding.query.filter_by(player_id=player.id).all()]
-            return success({"player": {"id": player.id, "name": player.name, "level": player.level, "experience": player.experience},
+            return success({"player": {"id": player.id, "name": player.name, "level": player.level, "experience": player.experience, "xp_to_next_level": player.level * 100},
                 "resources": resources, "plots": plots, "buildings": buildings, "placed_buildings": placed})
         except Exception as exc:
             db.session.rollback()
@@ -218,6 +220,14 @@ def register_game_routes(api_bp):
                 value = value or 0
                 if value > 0 and _apply(player, "habit", str(record.id), record.record_date, [str(record.habit_id)], value):
                     processed += 1
+            # 新しく処理した習慣記録だけに経験値を付与する。再実行時の二重付与を防ぐ。
+            xp_gained = processed * XP_PER_HABIT_RECORD
+            player.experience += xp_gained
+            level_ups = 0
+            while player.experience >= player.level * 100:
+                player.experience -= player.level * 100
+                player.level += 1
+                level_ups += 1
             # 建物は1日1回、レベルに応じた資源を生産する。
             production = {"house": ("coin", 1), "farm": ("food", 2), "library": ("knowledge", 1)}
             produced_buildings = 0
@@ -248,6 +258,9 @@ def register_game_routes(api_bp):
                 produced_buildings += 1
             db.session.commit()
             return success({"processed_habit_records": processed, "produced_buildings": produced_buildings,
+                "xp_gained": xp_gained, "level_ups": level_ups,
+                "player": {"level": player.level, "experience": player.experience,
+                    "xp_to_next_level": player.level * 100},
                 "resources": [{"code": b.resource.code, "name": b.resource.name, "amount": b.amount}
                     for b in GamePlayerResource.query.filter_by(player_id=player.id).all()]},
                 "習慣記録の報酬と建物の生産を反映しました。")

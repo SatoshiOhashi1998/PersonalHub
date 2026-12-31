@@ -93,6 +93,15 @@ def create_app(test_config=None):
     with app.app_context():
         _configure_sqlite(app)
         db.create_all()
+        # ゲーム機能の既存DB互換性を保つため、不足カラムを追加する。
+        inspector = inspect(db.engine)
+        if "game_players" in inspector.get_table_names():
+            columns = {column["name"] for column in inspector.get_columns("game_players")}
+            if "name" not in columns:
+                db.session.execute(
+                    text("ALTER TABLE game_players ADD COLUMN name VARCHAR(80) NOT NULL DEFAULT '開拓者'")
+                )
+                db.session.commit()
         # 既存DBにも習慣記録の拡張カラムを追加する（既存記録はduration扱い）。
         inspector = inspect(db.engine)
         if "habit_records" in inspector.get_table_names():

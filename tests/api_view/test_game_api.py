@@ -272,6 +272,12 @@ def test_watched_youtube_channel_tags_grant_configured_rewards_once(
         FakeYouTubeDB,
     )
 
+    settings = client.get("/api/my-progress/game/reward-settings")
+    assert settings.status_code == 200
+    assert settings.get_json()["data"]["youtube_tags"] == [
+        "study", "science", "not-configured"
+    ]
+
     first = client.post("/api/my-progress/game/collect")
     assert first.status_code == 200
     result = first.get_json()["data"]

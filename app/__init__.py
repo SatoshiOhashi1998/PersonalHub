@@ -107,6 +107,26 @@ def create_app(test_config=None):
                 if column not in columns:
                     db.session.execute(text(statement))
             db.session.commit()
+        # 報酬イベント・資源取引の作成日時は後から追加されたため、既存DBにも補完する。
+        inspector = inspect(db.engine)
+        timestamp_migrations = {
+            "game_reward_events": {
+                "created_at": "ALTER TABLE game_reward_events ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",
+            },
+            "game_resource_transactions": {
+                "created_at": "ALTER TABLE game_resource_transactions ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",
+            },
+        }
+        existing_tables = set(inspector.get_table_names())
+        for table_name, migrations in timestamp_migrations.items():
+            if table_name not in existing_tables:
+                continue
+            columns = {column["name"] for column in inspector.get_columns(table_name)}
+            for column, statement in migrations.items():
+                if column not in columns:
+                    db.session.execute(text(statement))
+        db.session.commit()
+
         # 既存DBにも習慣記録の拡張カラムを追加する（既存記録はduration扱い）。
         inspector = inspect(db.engine)
         if "habit_records" in inspector.get_table_names():

@@ -2,8 +2,7 @@
 from datetime import date, datetime, timedelta
 import hashlib
 import json
-from uuid import uuid4
-from flask import current_app, request
+from flask import request
 from sqlalchemy import and_, or_
 from app.models import db, JST, Habit, HabitRecord, Comment
 from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
@@ -453,41 +452,6 @@ def register_game_routes(api_bp):
         except Exception as exc:
             db.session.rollback()
             return error(f"報酬の反映に失敗しました: {exc}", 500)
-
-    @api_bp.route("/api/my-progress/game/debug/resources", methods=["POST"])
-    def game_debug_add_resources():
-        """開発・テスト環境専用の資源追加API."""
-        if not current_app.testing and not current_app.config.get("GAME_DEBUG_TOOLS", False):
-            return error("デバッグ用APIは無効です。", 404)
-        try:
-            player = _init_game()
-            payload = request.get_json(silent=True) or {}
-            resource_code = payload.get("resource_code")
-            amount = payload.get("amount")
-            if not isinstance(resource_code, str):
-                return error("資源を指定してください。", 400)
-            if isinstance(amount, bool) or not isinstance(amount, int) or amount < 1 or amount > 9007199254740991:
-                return error("追加量は1以上の安全な整数で指定してください。", 400)
-            resource = GameResource.query.filter_by(code=resource_code, is_active=True).first()
-            if resource is None:
-                return error("指定された資源が見つかりません。", 404)
-            balance = GamePlayerResource.query.filter_by(player_id=player.id, resource_id=resource.id).with_for_update().first()
-            if balance is None:
-                balance = GamePlayerResource(player_id=player.id, resource_id=resource.id, amount=0)
-                db.session.add(balance)
-            balance.amount += amount
-            db.session.add(GameResourceTransaction(
-                player_id=player.id,
-                resource_id=resource.id,
-                amount=amount,
-                transaction_type="debug_grant",
-                reference_key=f"debug:{uuid4().hex}",
-            ))
-            db.session.commit()
-            return success({"resource_code": resource.code, "amount_added": amount, "total": balance.amount}, f"デバッグ用に{resource.name}を{amount:,}追加しました。")
-        except Exception as exc:
-            db.session.rollback()
-            return error(f"デバッグ用資源の追加に失敗しました: {exc}", 500)
 
     @api_bp.route("/api/my-progress/game/expand", methods=["POST"])
     def game_expand():

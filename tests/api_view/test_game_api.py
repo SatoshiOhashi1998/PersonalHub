@@ -349,3 +349,11 @@ def test_youtube_tag_reward_rejects_per_unit_calculation(client):
     )
     assert response.status_code == 400
     assert "固定報酬のみ" in response.get_json()["error"]
+
+
+def test_debug_resource_endpoint_is_not_registered(client):
+    response = client.post(
+        "/api/my-progress/game/debug/resources",
+        json={"resource_code": "wood", "amount": 100},
+    )
+    assert response.status_code == 404

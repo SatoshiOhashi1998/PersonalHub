@@ -14,6 +14,18 @@ BUILD_COSTS = {
     "house": {"wood": 10, "stone": 5},
     "farm": {"wood": 8, "stone": 2},
     "library": {"wood": 12, "stone": 8, "knowledge": 5},
+    "workshop": {"wood": 20, "stone": 15, "knowledge": 3},
+    "market": {"wood": 25, "stone": 10, "knowledge": 10},
+    "observatory": {"wood": 40, "stone": 30, "knowledge": 25},
+}
+
+BUILDING_REQUIRED_LEVELS = {
+    "house": 1,
+    "farm": 1,
+    "library": 1,
+    "workshop": 2,
+    "market": 3,
+    "observatory": 5,
 }
 
 XP_PER_HABIT_RECORD = 10
@@ -53,6 +65,9 @@ def _init_game():
         ("house", "住宅", "residential", "街の住人が暮らす建物"),
         ("farm", "農場", "production", "食料を生み出す施設"),
         ("library", "図書館", "culture", "知識を象徴する施設"),
+        ("workshop", "工房", "production", "木材を加工し、街のものづくりを支える施設"),
+        ("market", "市場", "commerce", "商人が集まり、コインを生み出す施設"),
+        ("observatory", "天文台", "research", "星を観測し、知識を生み出す研究施設"),
     ]:
         if not GameBuilding.query.filter_by(code=code).first():
             db.session.add(GameBuilding(code=code, name=name, category=category, description=desc))
@@ -233,13 +248,21 @@ def register_game_routes(api_bp):
                 plots.append({"id": plot.id, "x": plot.grid_x, "y": plot.grid_y,
                     "unlocked": plot.is_unlocked, "can_unlock": can_unlock,
                     "unlock_cost": land_cost if can_unlock else None})
-            production = {"house": {"resource_code": "coin", "amount_per_level": 1},
+            production = {
+                "house": {"resource_code": "coin", "amount_per_level": 1},
                 "farm": {"resource_code": "food", "amount_per_level": 2},
-                "library": {"resource_code": "knowledge", "amount_per_level": 1}}
-            buildings = [{"id": b.id, "code": b.code, "name": b.name, "category": b.category,
+                "library": {"resource_code": "knowledge", "amount_per_level": 1},
+                "workshop": {"resource_code": "wood", "amount_per_level": 1},
+                "market": {"resource_code": "coin", "amount_per_level": 2},
+                "observatory": {"resource_code": "knowledge", "amount_per_level": 2},
+            }
+            buildings = [{
+                "id": b.id, "code": b.code, "name": b.name, "category": b.category,
                 "description": b.description, "cost": BUILD_COSTS.get(b.code, {}),
-                "production": production.get(b.code)}
-                for b in GameBuilding.query.filter_by(is_active=True).all()]
+                "required_level": BUILDING_REQUIRED_LEVELS.get(b.code, 1),
+                "unlocked": player.level >= BUILDING_REQUIRED_LEVELS.get(b.code, 1),
+                "production": production.get(b.code),
+            } for b in GameBuilding.query.filter_by(is_active=True).all()]
             placed = [{"id": b.id, "building_id": b.building_id, "code": b.building.code, "plot_id": b.plot_id,
                 "x": b.grid_x, "y": b.grid_y, "level": b.level, "max_level": 5,
                 "upgrade_cost": _upgrade_cost(b.level) if b.level < 5 else None}
@@ -323,7 +346,14 @@ def register_game_routes(api_bp):
                 player.level += 1
                 level_ups += 1
             # 建物は1日1回、レベルに応じた資源を生産する。
-            production = {"house": ("coin", 1), "farm": ("food", 2), "library": ("knowledge", 1)}
+            production = {
+                "house": ("coin", 1),
+                "farm": ("food", 2),
+                "library": ("knowledge", 1),
+                "workshop": ("wood", 1),
+                "market": ("coin", 2),
+                "observatory": ("knowledge", 2),
+            }
             produced_buildings = 0
             today_key = _today().isoformat()
             for placed in GamePlacedBuilding.query.filter_by(player_id=player.id).all():
@@ -454,6 +484,9 @@ def register_game_routes(api_bp):
             plot = GamePlot.query.filter_by(id=payload.get("plot_id"), player_id=player.id, is_unlocked=True).first()
             if not building or not plot or GamePlacedBuilding.query.filter_by(plot_id=plot.id).first():
                 return error("建物または建設場所が不正です。", 400)
+            required_level = BUILDING_REQUIRED_LEVELS.get(building.code, 1)
+            if player.level < required_level:
+                return error(f"{building.name}は主人公Lv.{required_level}で解放されます。", 400)
             cost = BUILD_COSTS.get(building.code, {})
             balances = {b.resource.code: b for b in GamePlayerResource.query.filter_by(player_id=player.id).all()}
             if any(balances.get(code) is None or balances[code].amount < amount for code, amount in cost.items()):

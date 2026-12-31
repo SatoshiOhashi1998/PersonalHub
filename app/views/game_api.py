@@ -75,16 +75,71 @@ def _apply(player, source_type, source_key, activity_date, source_keys, value):
         db.session.add(GameResourceTransaction(player_id=player.id, resource_id=resource_id, amount=amount, transaction_type="activity_reward", reference_key=f"event:{event.id}:{resource_id}"))
     return True
 
+def _is_adjacent_to_unlocked(player_id, plot):
+    return GamePlot.query.filter_by(player_id=player_id, is_unlocked=True).filter(
+        db.or_(
+            db.and_(GamePlot.grid_x == plot.grid_x - 1, GamePlot.grid_y == plot.grid_y),
+            db.and_(GamePlot.grid_x == plot.grid_x + 1, GamePlot.grid_y == plot.grid_y),
+            db.and_(GamePlot.grid_x == plot.grid_x, GamePlot.grid_y == plot.grid_y - 1),
+            db.and_(GamePlot.grid_x == plot.grid_x, GamePlot.grid_y == plot.grid_y + 1),
+        )
+    ).first() is not None
+
+
+def _land_cost(unlocked_count):
+    # 初期区画を除いた開拓回数に応じて段階的に費用を増やす。
+    expansion_index = max(0, unlocked_count - 1)
+    return {"wood": 20 + expansion_index * 10, "stone": 10 + expansion_index * 5}
+
+
+def _upgrade_cost(level):
+    # levelは現在の建物レベル。最大Lv.5。
+    return {"wood": 15 * level, "stone": 8 * level, "knowledge": 3 * level}
+
+
+def _charge_resources(player, costs, transaction_type, reference_prefix):
+    balances = {
+        balance.resource.code: balance
+        for balance in GamePlayerResource.query.filter_by(player_id=player.id).all()
+    }
+    if any(code not in balances or balances[code].amount < amount for code, amount in costs.items()):
+        return False
+    resources = {resource.code: resource for resource in GameResource.query.filter(
+        GameResource.code.in_(list(costs))
+    ).all()}
+    for code, amount in costs.items():
+        balance = balances[code]
+        balance.amount -= amount
+        db.session.add(GameResourceTransaction(
+            player_id=player.id,
+            resource_id=resources[code].id,
+            amount=-amount,
+            transaction_type=transaction_type,
+            reference_key=f"{reference_prefix}:{resources[code].id}",
+        ))
+    return True
+
+
 def register_game_routes(api_bp):
     @api_bp.route("/api/my-progress/game", methods=["GET"])
     def game_state():
         try:
             player = _init_game()
             resources = [{"code": b.resource.code, "name": b.resource.name, "amount": b.amount} for b in GamePlayerResource.query.filter_by(player_id=player.id).all()]
-            plots = [{"id": p.id, "x": p.grid_x, "y": p.grid_y, "unlocked": p.is_unlocked} for p in GamePlot.query.filter_by(player_id=player.id).order_by(GamePlot.grid_y, GamePlot.grid_x).all()]
+            all_plots = GamePlot.query.filter_by(player_id=player.id).order_by(GamePlot.grid_y, GamePlot.grid_x).all()
+            unlocked_count = sum(1 for plot in all_plots if plot.is_unlocked)
+            land_cost = _land_cost(unlocked_count)
+            plots = [{"id": p.id, "x": p.grid_x, "y": p.grid_y, "unlocked": p.is_unlocked,
+                "can_unlock": (not p.is_unlocked and _is_adjacent_to_unlocked(player.id, p)),
+                "unlock_cost": land_cost if not p.is_unlocked and _is_adjacent_to_unlocked(player.id, p) else None}
+                for p in all_plots]
             buildings = [{"id": b.id, "code": b.code, "name": b.name, "category": b.category, "description": b.description} for b in GameBuilding.query.filter_by(is_active=True).all()]
-            placed = [{"id": b.id, "building_id": b.building_id, "code": b.building.code, "plot_id": b.plot_id, "x": b.grid_x, "y": b.grid_y, "level": b.level} for b in GamePlacedBuilding.query.filter_by(player_id=player.id).all()]
-            return success({"player": {"id": player.id, "name": player.name, "level": player.level, "experience": player.experience}, "resources": resources, "plots": plots, "buildings": buildings, "placed_buildings": placed})
+            placed = [{"id": b.id, "building_id": b.building_id, "code": b.building.code, "plot_id": b.plot_id,
+                "x": b.grid_x, "y": b.grid_y, "level": b.level, "max_level": 5,
+                "upgrade_cost": _upgrade_cost(b.level) if b.level < 5 else None}
+                for b in GamePlacedBuilding.query.filter_by(player_id=player.id).all()]
+            return success({"player": {"id": player.id, "name": player.name, "level": player.level, "experience": player.experience},
+                "resources": resources, "plots": plots, "buildings": buildings, "placed_buildings": placed})
         except Exception as exc:
             db.session.rollback()
             return error(f"ゲームデータの取得に失敗しました: {exc}", 500)
@@ -181,6 +236,53 @@ def register_game_routes(api_bp):
         except Exception as exc:
             db.session.rollback()
             return error(f"デバッグ用資源の追加に失敗しました: {exc}", 500)
+
+    @api_bp.route("/api/my-progress/game/expand", methods=["POST"])
+    def game_expand():
+        try:
+            player = _init_game()
+            payload = request.get_json(silent=True) or {}
+            plot_id = payload.get("plot_id")
+            if isinstance(plot_id, bool) or not isinstance(plot_id, int):
+                return error("開拓する区画を指定してください。", 400)
+            plot = GamePlot.query.filter_by(id=plot_id, player_id=player.id).first()
+            if plot is None or plot.is_unlocked:
+                return error("この区画は開拓できません。", 400)
+            if not _is_adjacent_to_unlocked(player.id, plot):
+                return error("開拓済みの区画に隣接する土地だけ開拓できます。", 400)
+            unlocked_count = GamePlot.query.filter_by(player_id=player.id, is_unlocked=True).count()
+            cost = _land_cost(unlocked_count)
+            if not _charge_resources(player, cost, "land_expansion", f"plot:{plot.id}:unlock"):
+                return error("土地の開拓に必要な資源が足りません。", 400)
+            plot.is_unlocked = True
+            db.session.commit()
+            return success({"plot_id": plot.id, "unlocked_count": unlocked_count + 1}, "新しい土地を開拓しました。")
+        except Exception as exc:
+            db.session.rollback()
+            return error(f"土地の開拓に失敗しました: {exc}", 500)
+
+    @api_bp.route("/api/my-progress/game/upgrade", methods=["POST"])
+    def game_upgrade():
+        try:
+            player = _init_game()
+            payload = request.get_json(silent=True) or {}
+            placed_id = payload.get("placed_building_id")
+            if isinstance(placed_id, bool) or not isinstance(placed_id, int):
+                return error("強化する建物を指定してください。", 400)
+            placed = GamePlacedBuilding.query.filter_by(id=placed_id, player_id=player.id).first()
+            if placed is None:
+                return error("建物が見つかりません。", 404)
+            if placed.level >= 5:
+                return error("この建物は最大レベルです。", 400)
+            cost = _upgrade_cost(placed.level)
+            if not _charge_resources(player, cost, "building_upgrade", f"building:{placed.id}:level:{placed.level + 1}"):
+                return error("建物の強化に必要な資源が足りません。", 400)
+            placed.level += 1
+            db.session.commit()
+            return success({"placed_building_id": placed.id, "level": placed.level}, f"{placed.building.name}をレベル{placed.level}に強化しました。")
+        except Exception as exc:
+            db.session.rollback()
+            return error(f"建物の強化に失敗しました: {exc}", 500)
 
     @api_bp.route("/api/my-progress/game/build", methods=["POST"])
     def game_build():

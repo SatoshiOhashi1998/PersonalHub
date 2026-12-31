@@ -1,12 +1,12 @@
-"""One-time cleanup for game debug grants and resource transaction history.
+"""Reset game development/debug state while preserving reward settings and deduplication.
 
 Run from the PersonalHub repository:
     python scripts/cleanup_game_debug_data.py          # preview only
     python scripts/cleanup_game_debug_data.py --apply   # apply changes
 
-Debug-granted balances are deducted before the transaction ledger is cleared.
-Reward events are intentionally retained so already-processed activities cannot
-be rewarded a second time.
+The cleanup resets all player resources, character progression, placed buildings,
+and unlocked land to the initial state. Resource transaction history is cleared.
+Reward rules and reward-event deduplication records are intentionally retained.
 """
 import argparse
 import os
@@ -18,17 +18,22 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Python executes scripts with the scripts/ directory as sys.path[0].
-# Add the repository root so the local app package can be imported.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import create_app
-from app.game_models import GamePlayerResource, GameResourceTransaction
+from app.game_models import (
+    GamePlayer,
+    GamePlayerResource,
+    GameResourceTransaction,
+    GamePlot,
+    GamePlacedBuilding,
+)
 from app.models import db
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="apply the cleanup (default is preview)")
+    parser.add_argument("--apply", action="store_true", help="apply the reset (default is preview)")
     args = parser.parse_args()
 
     database_path = os.getenv("DB_PATH")
@@ -42,42 +47,59 @@ def main():
     })
 
     with app.app_context():
-        debug_rows = GameResourceTransaction.query.filter_by(
-            transaction_type="debug_grant"
-        ).all()
-        debug_totals = {}
-        for row in debug_rows:
-            key = (row.player_id, row.resource_id)
-            debug_totals[key] = debug_totals.get(key, 0) + row.amount
+        players = GamePlayer.query.order_by(GamePlayer.id).all()
+        balances = GamePlayerResource.query.all()
+        plots = GamePlot.query.all()
+        placed_buildings = GamePlacedBuilding.query.all()
+        transactions_count = GameResourceTransaction.query.count()
 
-        print(f"Debug grant records: {len(debug_rows)}")
-        print(f"All resource transaction records to clear: {GameResourceTransaction.query.count()}")
-        for (player_id, resource_id), amount in sorted(debug_totals.items()):
-            balance = GamePlayerResource.query.filter_by(
-                player_id=player_id, resource_id=resource_id
-            ).first()
-            current = balance.amount if balance else 0
+        print(f"Players to reset: {len(players)}")
+        for player in players:
             print(
-                f"player={player_id}, resource={resource_id}: "
-                f"balance {current} -> {max(0, current - amount)} "
-                f"(debug grants: {amount})"
+                f"player={player.id}: level {player.level} -> 1, "
+                f"experience {player.experience} -> 0"
             )
 
+        print(f"Resource balances to reset: {len(balances)}")
+        for balance in balances:
+            resource_name = balance.resource.name if balance.resource else str(balance.resource_id)
+            print(f"player={balance.player_id}, {resource_name}: {balance.amount} -> 0")
+
+        print(f"Placed buildings to delete: {len(placed_buildings)}")
+        print(f"Land plots to reset: {len(plots)}")
+        for plot in plots:
+            target_unlocked = plot.grid_x == 2 and plot.grid_y == 2
+            if plot.is_unlocked != target_unlocked:
+                print(
+                    f"player={plot.player_id}, plot={plot.plot_code}: "
+                    f"unlocked {plot.is_unlocked} -> {target_unlocked}"
+                )
+        print(f"Resource transaction records to clear: {transactions_count}")
+
         if not args.apply:
-            print("\nPreview only. Re-run with --apply to commit these changes.")
+            print("\nPreview only. Re-run with --apply to commit this reset.")
             return
 
-        for (player_id, resource_id), amount in debug_totals.items():
-            balance = GamePlayerResource.query.filter_by(
-                player_id=player_id, resource_id=resource_id
-            ).with_for_update().first()
-            if balance:
-                balance.amount = max(0, balance.amount - amount)
+        for balance in balances:
+            balance.amount = 0
 
-        deleted = GameResourceTransaction.query.delete(synchronize_session=False)
+        for player in players:
+            player.level = 1
+            player.experience = 0
+
+        GamePlacedBuilding.query.delete(synchronize_session=False)
+
+        for plot in plots:
+            plot.is_unlocked = plot.grid_x == 2 and plot.grid_y == 2
+
+        deleted_transactions = GameResourceTransaction.query.delete(
+            synchronize_session=False
+        )
         db.session.commit()
-        print(f"Cleanup complete. Cleared {deleted} resource transaction records.")
-        print("Reward event deduplication records and the rest of the game state were preserved.")
+
+        print("\nGame reset complete.")
+        print(f"Cleared {deleted_transactions} resource transaction records.")
+        print("Reward settings and reward-event deduplication records were preserved.")
 
 
 if __name__ == "__main__":

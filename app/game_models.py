@@ -63,6 +63,7 @@ class GameRewardEvent(db.Model):
     activity_date = db.Column(db.Date, nullable=False)
     rule_set_id = db.Column(db.Integer, db.ForeignKey("game_reward_rule_sets.id"), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))
+    processed_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(JST))
     __table_args__ = (db.UniqueConstraint("player_id", "source_type", "source_key"),)
 
 

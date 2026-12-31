@@ -123,6 +123,7 @@ def _collect_youtube_tag_rewards(player):
     processed = 0
     video_cache = {}
     channel_tag_cache = {}
+    ruleset_tag_cache = {}
 
     for comment in comments:
         try:
@@ -135,13 +136,15 @@ def _collect_youtube_tag_rewards(player):
         ruleset = _rule_set(activity_date)
         if ruleset is None:
             continue
-        enabled_tags = {
-            row[0] for row in db.session.query(GameRewardRule.source_key).filter_by(
-                rule_set_id=ruleset.id,
-                source_type="youtube_tag",
-                enabled=True,
-            ).distinct().all()
-        }
+        if ruleset.id not in ruleset_tag_cache:
+            ruleset_tag_cache[ruleset.id] = {
+                row[0] for row in db.session.query(GameRewardRule.source_key).filter_by(
+                    rule_set_id=ruleset.id,
+                    source_type="youtube_tag",
+                    enabled=True,
+                ).distinct().all()
+            }
+        enabled_tags = ruleset_tag_cache[ruleset.id]
         if not enabled_tags:
             continue
 

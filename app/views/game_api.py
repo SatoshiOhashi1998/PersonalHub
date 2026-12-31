@@ -369,6 +369,8 @@ def register_game_routes(api_bp):
                     raise ValueError("報酬対象または資源が不正です。")
                 if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0 or calc not in ("fixed", "per_unit") or isinstance(unit, bool) or not isinstance(unit, int) or unit < 1:
                     raise ValueError("報酬量・計算方式・単位が不正です。")
+                if source_type == "youtube_tag" and calc != "fixed":
+                    raise ValueError("YouTubeタグ報酬は記録1件ごとの固定報酬のみ設定できます。")
                 db.session.add(GameRewardRule(rule_set_id=new_set.id, source_type=source_type, source_key=source_key, resource_id=resource.id, amount=amount, calculation=calc, unit_size=unit, enabled=item.get("enabled") is True))
             db.session.commit()
             return success({"version": new_set.version, "effective_from": effective.isoformat()}, "報酬設定を保存しました。翌日以降の活動記録に適用されます。")

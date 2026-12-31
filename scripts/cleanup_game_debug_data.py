@@ -18,6 +18,7 @@ load_dotenv()
 
 from app import create_app
 from app.game_models import GamePlayerResource, GameResourceTransaction
+from app.models import db
 
 
 def main():
@@ -69,7 +70,7 @@ def main():
                 balance.amount = max(0, balance.amount - amount)
 
         deleted = GameResourceTransaction.query.delete(synchronize_session=False)
-        app.extensions["sqlalchemy"].session.commit()
+        db.session.commit()
         print(f"Cleanup complete. Cleared {deleted} resource transaction records.")
         print("Reward event deduplication records and the rest of the game state were preserved.")
 

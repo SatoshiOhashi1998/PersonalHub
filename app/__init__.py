@@ -107,6 +107,17 @@ def create_app(test_config=None):
                 if column not in columns:
                     db.session.execute(text(statement))
             db.session.commit()
+        # 報酬ルールセットの作成日時を既存DBにも補完する。
+        inspector = inspect(db.engine)
+        if "game_reward_rule_sets" in inspector.get_table_names():
+            columns = {column["name"] for column in inspector.get_columns("game_reward_rule_sets")}
+            if "created_at" not in columns:
+                db.session.execute(text(
+                    "ALTER TABLE game_reward_rule_sets ADD COLUMN created_at DATETIME "
+                    "NOT NULL DEFAULT '1970-01-01 00:00:00'"
+                ))
+                db.session.commit()
+
         # 報酬イベント・資源取引の作成日時は後から追加されたため、既存DBにも補完する。
         inspector = inspect(db.engine)
         timestamp_migrations = {

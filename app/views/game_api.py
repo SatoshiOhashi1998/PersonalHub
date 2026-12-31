@@ -1,5 +1,6 @@
 """API for the MyProgress activity-driven town game."""
 from datetime import date, datetime, timedelta
+from uuid import uuid4
 from flask import request
 from app.models import db, JST, Habit, HabitRecord
 from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
@@ -168,6 +169,13 @@ def register_game_routes(api_bp):
                 balance = GamePlayerResource(player_id=player.id, resource_id=resource.id, amount=0)
                 db.session.add(balance)
             balance.amount += amount
+            db.session.add(GameResourceTransaction(
+                player_id=player.id,
+                resource_id=resource.id,
+                amount=amount,
+                transaction_type="debug_grant",
+                reference_key=f"debug:{uuid4().hex}",
+            ))
             db.session.commit()
             return success({"resource_code": resource.code, "amount_added": amount, "total": balance.amount}, f"デバッグ用に{resource.name}を{amount:,}追加しました。")
         except Exception as exc:
@@ -188,11 +196,28 @@ def register_game_routes(api_bp):
             balances = {b.resource.code: b for b in GamePlayerResource.query.filter_by(player_id=player.id).all()}
             if any(balances.get(code) is None or balances[code].amount < amount for code, amount in cost.items()):
                 return error("資源が足りません。活動記録から資源を集めてください。", 400)
+            placed = GamePlacedBuilding(
+                player_id=player.id,
+                building_id=building.id,
+                plot_id=plot.id,
+                grid_x=plot.grid_x,
+                grid_y=plot.grid_y,
+                created_at=datetime.now(JST),
+            )
+            db.session.add(placed)
+            db.session.flush()
             for code, amount in cost.items():
+                resource = GameResource.query.filter_by(code=code, is_active=True).first()
                 balances[code].amount -= amount
-            db.session.add(GamePlacedBuilding(player_id=player.id, building_id=building.id, plot_id=plot.id, grid_x=plot.grid_x, grid_y=plot.grid_y))
+                db.session.add(GameResourceTransaction(
+                    player_id=player.id,
+                    resource_id=resource.id,
+                    amount=-amount,
+                    transaction_type="building_cost",
+                    reference_key=f"building:{placed.id}:{resource.id}",
+                ))
             db.session.commit()
-            return success({"built": building.code}, "建物を建設しました。")
+            return success({"built": building.code, "placed_building_id": placed.id}, "建物を建設しました。")
         except Exception as exc:
             db.session.rollback()
             return error(f"建設に失敗しました: {exc}", 500)

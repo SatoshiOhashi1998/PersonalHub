@@ -68,4 +68,4 @@ The game state includes the latest 20 resource transactions and five derived mil
 
 ## Development-only resource grant
 
-The `/api/my-progress/game/debug/resources` endpoint is disabled unless Flask is running in testing mode or `GAME_DEBUG_TOOLS=True` is explicitly configured. The MyProgress UI does not expose this endpoint.
+There is no resource-grant debug API in the application. Tests seed resource balances directly in the isolated test database.

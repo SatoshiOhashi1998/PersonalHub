@@ -123,7 +123,7 @@ def _collect_youtube_tag_rewards(player):
     try:
         from myutils.youtube_api.youtube_db import YouTubeDB
         cache_db = YouTubeDB()
-    except Exception as exc:
+    except Exception:
         return 0, "YouTubeキャッシュを利用できません。YOUTUBE_DB_PATHとDBファイルを確認してください。"
 
     comments = Comment.query.filter_by(media_type="youtube").filter(
@@ -349,7 +349,7 @@ def register_game_routes(api_bp):
                 try:
                     from myutils.youtube_api.youtube_db import YouTubeDB
                     youtube_tags = YouTubeDB().list_tags()
-                except Exception as exc:
+                except Exception:
                     youtube_tags = []
                     youtube_tags_warning = "YouTubeキャッシュを利用できません。YOUTUBE_DB_PATHとDBファイルを確認してください。"
                 return success({"version": ruleset.version if ruleset else 0,

@@ -1,6 +1,7 @@
 """API for the MyProgress activity-driven town game."""
 from datetime import date, datetime, timedelta
 import hashlib
+import json
 from uuid import uuid4
 from flask import current_app, request
 from sqlalchemy import and_, or_
@@ -169,7 +170,7 @@ def _collect_youtube_tag_rewards(player):
             value.strip() for value in tags
             if isinstance(value, str) and value.strip() in enabled_tags
         }):
-            identity = f"{comment.video_id}\\0{activity_date.isoformat()}\\0{tag}"
+            identity = json.dumps([comment.video_id, activity_date.isoformat(), tag], ensure_ascii=False, separators=(",", ":"))
             source_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
             if _apply(
                 player,

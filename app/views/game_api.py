@@ -1,0 +1,167 @@
+"""API for the MyProgress activity-driven town game."""
+from datetime import date, datetime, timedelta
+from flask import request
+from app.models import db, JST, Habit, HabitRecord
+from app.game_models import (GamePlayer, GameResource, GamePlayerResource, GameRewardRuleSet,
+    GameRewardRule, GameRewardEvent, GameRewardEventItem, GameResourceTransaction,
+    GamePlot, GameBuilding, GamePlacedBuilding)
+from app.utils.api_response import success, error
+
+RESOURCE_DEFS = [
+    ("wood", "木材", "建物の建設・強化", 10),
+    ("stone", "石材", "道路や施設の建設", 20),
+    ("food", "食料", "街の発展", 30),
+    ("knowledge", "知識", "研究・解放", 40),
+    ("coin", "コイン", "購入・装飾", 50),
+]
+def _today():
+    return datetime.now(JST).date()
+
+def _init_game():
+    player = GamePlayer.query.order_by(GamePlayer.id).first()
+    if player is None:
+        player = GamePlayer()
+        db.session.add(player)
+        db.session.flush()
+    for code, name, desc, order in RESOURCE_DEFS:
+        resource = GameResource.query.filter_by(code=code).first()
+        if resource is None:
+            resource = GameResource(code=code, name=name, description=desc, sort_order=order)
+            db.session.add(resource)
+            db.session.flush()
+        if not GamePlayerResource.query.filter_by(player_id=player.id, resource_id=resource.id).first():
+            db.session.add(GamePlayerResource(player_id=player.id, resource_id=resource.id, amount=0))
+    if not GameRewardRuleSet.query.first():
+        db.session.add(GameRewardRuleSet(version=1, effective_from=_today()))
+    if not GamePlot.query.filter_by(player_id=player.id).first():
+        for y in range(5):
+            for x in range(5):
+                db.session.add(GamePlot(player_id=player.id, plot_code=f"{x}:{y}", grid_x=x, grid_y=y, is_unlocked=(x == 2 and y == 2)))
+    for code, name, category, desc in [
+        ("house", "住宅", "residential", "街の住人が暮らす建物"),
+        ("farm", "農場", "production", "食料を生み出す施設"),
+        ("library", "図書館", "culture", "知識を象徴する施設"),
+    ]:
+        if not GameBuilding.query.filter_by(code=code).first():
+            db.session.add(GameBuilding(code=code, name=name, category=category, description=desc))
+    db.session.commit()
+    return player
+
+def _rule_set(activity_date):
+    return GameRewardRuleSet.query.filter(GameRewardRuleSet.effective_from <= activity_date).order_by(GameRewardRuleSet.effective_from.desc(), GameRewardRuleSet.version.desc()).first()
+
+def _apply(player, source_type, source_key, activity_date, source_keys, value):
+    ruleset = _rule_set(activity_date)
+    if ruleset is None:
+        return False
+    existing = GameRewardEvent.query.filter_by(player_id=player.id, source_type=source_type, source_key=source_key).first()
+    if existing:
+        return False
+    event = GameRewardEvent(player_id=player.id, source_type=source_type, source_key=source_key, activity_date=activity_date, rule_set_id=ruleset.id)
+    db.session.add(event)
+    db.session.flush()
+    rules = GameRewardRule.query.filter_by(rule_set_id=ruleset.id, source_type=source_type, enabled=True).filter(GameRewardRule.source_key.in_(source_keys)).all() if source_keys else []
+    totals = {}
+    for rule in rules:
+        amount = rule.amount if rule.calculation == "fixed" else rule.amount * (value // max(1, rule.unit_size))
+        if amount > 0:
+            totals[rule.resource_id] = totals.get(rule.resource_id, 0) + amount
+    for resource_id, amount in totals.items():
+        db.session.add(GameRewardEventItem(event_id=event.id, resource_id=resource_id, amount=amount))
+        balance = GamePlayerResource.query.filter_by(player_id=player.id, resource_id=resource_id).with_for_update().first()
+        balance.amount += amount
+        db.session.add(GameResourceTransaction(player_id=player.id, resource_id=resource_id, amount=amount, transaction_type="activity_reward", reference_key=f"event:{event.id}:{resource_id}"))
+    return True
+
+def register_game_routes(api_bp):
+    @api_bp.route("/api/my-progress/game", methods=["GET"])
+    def game_state():
+        try:
+            player = _init_game()
+            resources = [{"code": b.resource.code, "name": b.resource.name, "amount": b.amount} for b in GamePlayerResource.query.filter_by(player_id=player.id).all()]
+            plots = [{"id": p.id, "x": p.grid_x, "y": p.grid_y, "unlocked": p.is_unlocked} for p in GamePlot.query.filter_by(player_id=player.id).order_by(GamePlot.grid_y, GamePlot.grid_x).all()]
+            buildings = [{"id": b.id, "code": b.code, "name": b.name, "category": b.category, "description": b.description} for b in GameBuilding.query.filter_by(is_active=True).all()]
+            placed = [{"id": b.id, "building_id": b.building_id, "code": b.building.code, "plot_id": b.plot_id, "x": b.grid_x, "y": b.grid_y, "level": b.level} for b in GamePlacedBuilding.query.filter_by(player_id=player.id).all()]
+            return success({"player": {"id": player.id, "name": player.name, "level": player.level, "experience": player.experience}, "resources": resources, "plots": plots, "buildings": buildings, "placed_buildings": placed})
+        except Exception as exc:
+            db.session.rollback()
+            return error(f"ゲームデータの取得に失敗しました: {exc}", 500)
+
+    @api_bp.route("/api/my-progress/game/reward-settings", methods=["GET", "PUT"])
+    def game_reward_settings():
+        try:
+            _init_game()
+            if request.method == "GET":
+                ruleset = _rule_set(_today())
+                habits = Habit.query.order_by(Habit.name).all()
+                return success({"version": ruleset.version if ruleset else 0,
+                    "resources": [{"code": r.code, "name": r.name} for r in GameResource.query.filter_by(is_active=True).order_by(GameResource.sort_order).all()],
+                    "habits": [{"id": h.id, "name": h.name, "active": h.is_active} for h in habits],
+                    "rules": [{"source_type": r.source_type, "source_key": r.source_key, "resource_code": r.resource.code, "amount": r.amount, "calculation": r.calculation, "unit_size": r.unit_size, "enabled": r.enabled} for r in GameRewardRule.query.filter_by(rule_set_id=ruleset.id).all()] if ruleset else []})
+            payload = request.get_json(silent=True) or {}
+            entries = payload.get("rules")
+            if not isinstance(entries, list):
+                return error("rulesは配列で指定してください。", 400)
+            current = GameRewardRuleSet.query.order_by(GameRewardRuleSet.version.desc()).first()
+            effective = _today() + timedelta(days=1)
+            new_set = GameRewardRuleSet(version=(current.version + 1 if current else 1), effective_from=effective)
+            db.session.add(new_set)
+            db.session.flush()
+            for item in entries:
+                if not isinstance(item, dict):
+                    raise ValueError("ルール形式が不正です。")
+                source_type, source_key = item.get("source_type"), str(item.get("source_key", "")).strip()
+                resource = GameResource.query.filter_by(code=item.get("resource_code"), is_active=True).first()
+                amount, calc, unit = item.get("amount"), item.get("calculation", "fixed"), item.get("unit_size", 1)
+                if source_type not in ("habit", "youtube_tag") or not source_key or not resource:
+                    raise ValueError("報酬対象または資源が不正です。")
+                if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0 or calc not in ("fixed", "per_unit") or isinstance(unit, bool) or not isinstance(unit, int) or unit < 1:
+                    raise ValueError("報酬量・計算方式・単位が不正です。")
+                db.session.add(GameRewardRule(rule_set_id=new_set.id, source_type=source_type, source_key=source_key, resource_id=resource.id, amount=amount, calculation=calc, unit_size=unit, enabled=item.get("enabled") is True))
+            db.session.commit()
+            return success({"version": new_set.version, "effective_from": effective.isoformat()}, "報酬設定を保存しました。翌日から有効です。")
+        except (TypeError, ValueError) as exc:
+            db.session.rollback()
+            return error(str(exc), 400)
+        except Exception as exc:
+            db.session.rollback()
+            return error(f"報酬設定の取得・保存に失敗しました: {exc}", 500)
+
+    @api_bp.route("/api/my-progress/game/collect", methods=["POST"])
+    def game_collect():
+        try:
+            player = _init_game()
+            processed = 0
+            for record in HabitRecord.query.order_by(HabitRecord.id).all():
+                value = record.count_value if record.record_type == "count" else record.duration_minutes
+                value = value or 0
+                if value > 0 and _apply(player, "habit", str(record.id), record.record_date, [str(record.habit_id)], value):
+                    processed += 1
+            db.session.commit()
+            return success({"processed_habit_records": processed, "resources": [{"code": b.resource.code, "name": b.resource.name, "amount": b.amount} for b in GamePlayerResource.query.filter_by(player_id=player.id).all()]}, "習慣記録の報酬を反映しました。")
+        except Exception as exc:
+            db.session.rollback()
+            return error(f"報酬の反映に失敗しました: {exc}", 500)
+
+    @api_bp.route("/api/my-progress/game/build", methods=["POST"])
+    def game_build():
+        try:
+            player = _init_game()
+            payload = request.get_json(silent=True) or {}
+            building = GameBuilding.query.filter_by(code=payload.get("building_code"), is_active=True).first()
+            plot = GamePlot.query.filter_by(id=payload.get("plot_id"), player_id=player.id, is_unlocked=True).first()
+            if not building or not plot or GamePlacedBuilding.query.filter_by(plot_id=plot.id).first():
+                return error("建物または建設場所が不正です。", 400)
+            costs = {"house": {"wood": 10, "stone": 5}, "farm": {"wood": 8, "stone": 2}, "library": {"wood": 12, "stone": 8, "knowledge": 5}}
+            cost = costs.get(building.code, {})
+            balances = {b.resource.code: b for b in GamePlayerResource.query.filter_by(player_id=player.id).all()}
+            if any(balances.get(code) is None or balances[code].amount < amount for code, amount in cost.items()):
+                return error("資源が足りません。活動記録から資源を集めてください。", 400)
+            for code, amount in cost.items():
+                balances[code].amount -= amount
+            db.session.add(GamePlacedBuilding(player_id=player.id, building_id=building.id, plot_id=plot.id, grid_x=plot.grid_x, grid_y=plot.grid_y))
+            db.session.commit()
+            return success({"built": building.code}, "建物を建設しました。")
+        except Exception as exc:
+            db.session.rollback()
+            return error(f"建設に失敗しました: {exc}", 500)

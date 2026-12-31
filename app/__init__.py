@@ -97,11 +97,16 @@ def create_app(test_config=None):
         inspector = inspect(db.engine)
         if "game_players" in inspector.get_table_names():
             columns = {column["name"] for column in inspector.get_columns("game_players")}
-            if "name" not in columns:
-                db.session.execute(
-                    text("ALTER TABLE game_players ADD COLUMN name VARCHAR(80) NOT NULL DEFAULT '開拓者'")
-                )
-                db.session.commit()
+            game_player_migrations = {
+                "name": "ALTER TABLE game_players ADD COLUMN name VARCHAR(80) NOT NULL DEFAULT '開拓者'",
+                "level": "ALTER TABLE game_players ADD COLUMN level INTEGER NOT NULL DEFAULT 1",
+                "experience": "ALTER TABLE game_players ADD COLUMN experience INTEGER NOT NULL DEFAULT 0",
+                "created_at": "ALTER TABLE game_players ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",
+            }
+            for column, statement in game_player_migrations.items():
+                if column not in columns:
+                    db.session.execute(text(statement))
+            db.session.commit()
         # 既存DBにも習慣記録の拡張カラムを追加する（既存記録はduration扱い）。
         inspector = inspect(db.engine)
         if "habit_records" in inspector.get_table_names():

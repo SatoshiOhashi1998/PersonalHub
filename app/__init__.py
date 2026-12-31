@@ -123,6 +123,7 @@ def create_app(test_config=None):
         timestamp_migrations = {
             "game_reward_events": {
                 "created_at": "ALTER TABLE game_reward_events ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",
+                "processed_at": "ALTER TABLE game_reward_events ADD COLUMN processed_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",
             },
             "game_resource_transactions": {
                 "created_at": "ALTER TABLE game_resource_transactions ADD COLUMN created_at DATETIME NOT NULL DEFAULT '1970-01-01 00:00:00'",

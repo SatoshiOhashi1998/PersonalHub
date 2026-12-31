@@ -7,6 +7,8 @@ from app import create_app
 from app.game_models import (
     GamePlacedBuilding,
     GameResourceTransaction,
+    GameRewardEvent,
+    GameRewardRuleSet,
 )
 from app.models import db, Habit, HabitRecord, JST, Comment
 

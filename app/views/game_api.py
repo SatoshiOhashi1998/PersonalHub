@@ -59,7 +59,7 @@ def _apply(player, source_type, source_key, activity_date, source_keys, value):
     existing = GameRewardEvent.query.filter_by(player_id=player.id, source_type=source_type, source_key=source_key).first()
     if existing:
         return False
-    event = GameRewardEvent(player_id=player.id, source_type=source_type, source_key=source_key, activity_date=activity_date, rule_set_id=ruleset.id)
+    event = GameRewardEvent(player_id=player.id, source_type=source_type, source_key=source_key, activity_date=activity_date, rule_set_id=ruleset.id, processed_at=datetime.now(JST))
     db.session.add(event)
     db.session.flush()
     rules = GameRewardRule.query.filter_by(rule_set_id=ruleset.id, source_type=source_type, enabled=True).filter(GameRewardRule.source_key.in_(source_keys)).all() if source_keys else []

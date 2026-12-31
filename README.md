@@ -222,6 +222,12 @@ PersonalHub/
 
 ---
 
+## Activity Town Game
+
+MyProgress includes an activity-driven town game with configurable habit and YouTube channel-tag rewards, character progression, building unlocks, land expansion, daily production, and resource history. See [docs/game-system.md](docs/game-system.md) for the game rules and balancing values.
+
+---
+
 ## Scheduler
 
 定期的に実行する処理にはスケジューラを利用しています。
